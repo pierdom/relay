@@ -53,7 +53,13 @@ def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
             return True
     elif ip in _THIS_NETWORK:
         return True
-    return ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified
+    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
+        return True
+    # Private, CGNAT/Tailscale (100.64/10), ULA, benchmarking and the docker
+    # gateway are all non-global. Off by default: on bespin 172.17.0.1 fronts
+    # the proxy's admin UI and the identity provider, and a fetched body is
+    # stored and readable back — a full-read SSRF for any write key.
+    return not settings.fetch_allow_private and not ip.is_global
 
 
 def _resolve_guarded(host: str) -> str:
@@ -62,8 +68,9 @@ def _resolve_guarded(host: str) -> str:
 
     Callers are already authenticated (bearer / OAuth), so this isn't a full SSRF
     boundary — it's a guard against the classic pivots: the cloud metadata endpoint
-    (169.254.169.254), loopback, and other reserved space. Private LAN ranges stay
-    allowed on purpose so a homelab file server is fetchable.
+    (169.254.169.254), loopback, and other reserved space — and, unless
+    ``RELAY_FETCH_ALLOW_PRIVATE`` is on, every non-global address (LAN, docker,
+    Tailscale), since what is fetched is stored and readable back.
 
     This used to be a separate "check the host, then let httpx connect" step (an
     ``event_hooks={"request": ...}`` hook) — but the actual TCP connect
@@ -169,30 +176,35 @@ async def fetch_url(
         raise FetchError("source_url must be an http(s) URL")
     to = settings.attachment_fetch_timeout_seconds if timeout is None else timeout
     try:
-        async with _make_client(to) as client:
-            async with client.stream("GET", url) as resp:
-                resp.raise_for_status()
-                declared = resp.headers.get("content-length")
-                if declared and declared.isdigit() and int(declared) > max_bytes:
-                    raise FetchError(
-                        f"source_url body exceeds the {settings.attachment_max_mb} MB limit"
-                    )
-                chunks: list[bytes] = []
-                total = 0
-                async for chunk in resp.aiter_bytes():
-                    total += len(chunk)
-                    if total > max_bytes:
+        # httpx's timeout is per read; this bounds the whole fetch, so a server
+        # dripping a byte per read can't hold one open for max_bytes × timeout.
+        with anyio.fail_after(to * 3):
+            async with _make_client(to) as client:
+                async with client.stream("GET", url) as resp:
+                    resp.raise_for_status()
+                    declared = resp.headers.get("content-length")
+                    if declared and declared.isdigit() and int(declared) > max_bytes:
                         raise FetchError(
                             f"source_url body exceeds the {settings.attachment_max_mb} MB limit"
                         )
-                    chunks.append(chunk)
-                name = _filename_from_response(url, resp)
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in resp.aiter_bytes():
+                        total += len(chunk)
+                        if total > max_bytes:
+                            raise FetchError(
+                                f"source_url body exceeds the {settings.attachment_max_mb} MB limit"
+                            )
+                        chunks.append(chunk)
+                    name = _filename_from_response(url, resp)
     except FetchError:
         raise
     except httpx.HTTPStatusError as exc:
         raise FetchError(f"source_url returned {exc.response.status_code}") from exc
     except httpx.HTTPError as exc:
         raise FetchError(f"could not fetch source_url: {exc}") from exc
+    except TimeoutError as exc:
+        raise FetchError("source_url took too long") from exc
     data = b"".join(chunks)
     if not data:
         raise FetchError("source_url returned an empty body")

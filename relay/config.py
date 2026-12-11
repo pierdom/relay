@@ -237,6 +237,9 @@ class Settings(BaseSettings):
     attachment_upload_ttl_seconds: int = 3600  # 1h
     # Timeout (seconds) for a server-side source_url fetch on add_attachment.
     attachment_fetch_timeout_seconds: int = 20
+    # Let source_url fetch private/LAN/Tailscale addresses (a homelab file
+    # server). Off: see ingest._is_blocked_ip for what it exposes when on.
+    fetch_allow_private: bool = Field(default=False, validation_alias=AliasChoices("RELAY_FETCH_ALLOW_PRIVATE"))
 
     # --- Web UI OIDC (PocketID). All optional; absent => OIDC login disabled,
     # the API-key paste + bearer paths keep working unchanged. ---

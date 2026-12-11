@@ -285,3 +285,27 @@ async def test_attachment_write_through_a_symlinked_assets_dir_is_refused(tmp_pa
     with pytest.raises(PathOutsideVault):
         vault.write_attachment("Homelab", "w.txt", b"x")
     assert not any(outside.iterdir())
+
+
+# ── F-7: source_url can't reach private networks unless allowed ──────────────
+
+
+@pytest.mark.parametrize("addr", ["172.17.0.1", "10.0.0.1", "192.168.1.110", "100.100.100.100", "fd00::1"])
+def test_private_fetch_targets_are_blocked_by_default(addr, monkeypatch):
+    import ipaddress
+
+    from relay import ingest
+    from relay.config import settings
+
+    ip = ipaddress.ip_address(addr)
+    assert ingest._is_blocked_ip(ip)
+    monkeypatch.setattr(settings, "fetch_allow_private", True)
+    assert not ingest._is_blocked_ip(ip)
+
+
+def test_public_fetch_targets_stay_allowed():
+    import ipaddress
+
+    from relay import ingest
+
+    assert not ingest._is_blocked_ip(ipaddress.ip_address("93.184.215.14"))
