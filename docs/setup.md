@@ -102,7 +102,7 @@ echo "API_KEY=$(openssl rand -hex 32)" >> .env
 
 ## OIDC login for the browser UI and MCP
 
-Required for remote use; any standard OIDC provider works. For self-hosting, [PocketID](https://github.com/pocket-id/pocket-id) is a small single-container provider (keep it ≥ 2.6.0); Authentik, Keycloak or Authelia work too.
+Required for remote use; any standard OIDC provider works. For self-hosting, [PocketID](https://github.com/pocket-id/pocket-id) is a small single-container provider (keep it ≥ 2.19.3: earlier releases have an account takeover, GHSA-vrfp-679c-xc3x); Authentik, Keycloak or Authelia work too.
 
 1. **Register a confidential client** with redirect URI `<RELAY_BASE_URL>/auth/callback`.
 2. **Add to `.env`:**
