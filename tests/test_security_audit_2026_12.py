@@ -233,3 +233,22 @@ def test_heading_text_keeps_its_meaning():
     assert sections._heading_text("Title ##  ") == "Title"
     assert sections._heading_text("C#") == "C#"
     assert sections._heading_text("##") == "##"
+
+
+# ── F-5: a filename can't shift history's parsed fields ──────────────────────
+
+
+async def test_control_characters_in_a_filename_neither_hide_nor_inject(git_history, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    await init_db()
+    name = "a\x1eX\x1f--output=pwned.txt\x1fW\x1fM"
+    (vault.vault_dir() / f"{name}.md").write_text("---\nid: 42\n---\nbody\n")
+    await git_history.commit("seed")
+    await init_db()
+    async with database.connect() as conn:
+        await service.delete_post(conn, 42)
+        await service.list_deleted_posts(conn)
+    assert not (tmp_path / "pwned.txt").exists()
+    subjects = git_history._run("log", "--format=%s").stdout
+    assert "\x1e" not in subjects and "\x1f" not in subjects
+    assert "post 42 delete: a X --output=pwned.txt W M" in subjects
