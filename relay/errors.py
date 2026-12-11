@@ -108,6 +108,15 @@ class InvalidFolder(ServiceError):
     """Not a plain first-level folder name — see ``folders.is_valid_name``."""
 
 
+class PathOutsideVault(ServiceError):
+    """A symlink inside the vault points out of it: relay never writes or
+    deletes through one (a planted ``Inbox/x.md -> /elsewhere`` turned a post
+    delete into an unlink of the link's target)."""
+
+    status = 409
+    message = "This note's path leads outside the vault (a symlink); fix it on disk"
+
+
 class ScopeDenied(ServiceError):
     """The key's scope forbids this write (relay #198, B-8): a tag-restricted
     key outside its tags, or any non-full key on a vault-wide operation. The

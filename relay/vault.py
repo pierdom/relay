@@ -21,6 +21,7 @@ import aiosqlite
 
 from . import folders, frontmatter, history, vectors
 from .config import settings
+from .errors import PathOutsideVault
 from .models import tags_from_sentinel, tags_to_sentinel
 
 logger = logging.getLogger(__name__)
@@ -122,8 +123,17 @@ def relpath(path: Path) -> str:
     return str(Path(path).resolve().relative_to(vault_dir().resolve()))
 
 
+def _inside_vault(path: Path) -> Path:
+    """``path`` resolved, refused when a symlink anywhere along it leads out of
+    the vault. Every path relay writes to or deletes goes through this."""
+    resolved = Path(path).resolve()
+    if not resolved.is_relative_to(vault_dir().resolve()):
+        raise PathOutsideVault
+    return resolved
+
+
 def abspath(relpath: str) -> Path:
-    return (vault_dir() / relpath).resolve()
+    return _inside_vault(vault_dir() / relpath)
 
 
 def encode_properties(properties: dict | None) -> str:
@@ -226,6 +236,8 @@ def write_file(
         target_dir = old_path.parent
     else:
         target_dir = vault_dir() / folders.folder_for(id, tags)
+    if target_dir.exists():
+        target_dir = _inside_vault(target_dir)  # a folder symlinked out of the vault
     new_path = frontmatter.unique_path(target_dir, stem, exclude=old_path)
     meta = {
         "id": id,
@@ -354,6 +366,7 @@ def write_attachment(folder: str, filename: str, data: bytes) -> Path:
     self-write suppression needed. Returns the written path."""
     target_dir = attachment_dir_for(folder)
     target_dir.mkdir(parents=True, exist_ok=True)
+    target_dir = _inside_vault(target_dir)  # `Homelab/assets -> /elsewhere` wrote there
     name = _unique_attachment_name(frontmatter.sanitize_attachment_name(filename))
     path = target_dir / name
     fd, tmp = tempfile.mkstemp(dir=str(target_dir), suffix=".tmp")

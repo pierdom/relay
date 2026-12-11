@@ -252,3 +252,36 @@ async def test_control_characters_in_a_filename_neither_hide_nor_inject(git_hist
     subjects = git_history._run("log", "--format=%s").stdout
     assert "\x1e" not in subjects and "\x1f" not in subjects
     assert "post 42 delete: a X --output=pwned.txt W M" in subjects
+
+
+# ── F-6: symlinks never carry a write or delete out of the vault ─────────────
+
+
+async def test_delete_through_a_symlinked_note_never_touches_its_target(db, tmp_path):
+    from relay.errors import PathOutsideVault
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    victim = outside / "victim.md"
+    victim.write_text("keep me")
+    pid = await _post(db, "Note")
+    async with db.execute("SELECT path FROM posts WHERE id = ?", (pid,)) as cur:
+        rel = (await cur.fetchone())["path"]
+    note = vault.vault_dir() / rel
+    note.unlink()
+    note.symlink_to(victim)
+    with pytest.raises(PathOutsideVault):
+        await service.delete_post(db, pid)
+    assert victim.read_text() == "keep me"
+
+
+async def test_attachment_write_through_a_symlinked_assets_dir_is_refused(tmp_path):
+    from relay.errors import PathOutsideVault
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (vault.vault_dir() / "Homelab").mkdir(parents=True)
+    (vault.vault_dir() / "Homelab" / "assets").symlink_to(outside)
+    with pytest.raises(PathOutsideVault):
+        vault.write_attachment("Homelab", "w.txt", b"x")
+    assert not any(outside.iterdir())
