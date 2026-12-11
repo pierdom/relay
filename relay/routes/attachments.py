@@ -126,7 +126,15 @@ async def get_attachment(name: str) -> FileResponse:
     if path is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
     mime = vault.attachment_mime(path)
-    headers = {"X-Content-Type-Options": "nosniff"}
+    # sandbox: whatever an attachment is, it runs nothing in relay's origin even
+    # if a browser renders it (a mislabelled image type, text). Not for a PDF:
+    # Chrome refuses to show one under `sandbox`, and the PDF viewer's own
+    # scripts run in the viewer's context, never relay's DOM.
+    csp = "default-src 'none'; img-src 'self'; media-src 'self'; frame-ancestors 'none'"
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": csp if mime == "application/pdf" else csp + "; sandbox",
+    }
     if _renders_inline(mime):
         return FileResponse(path, media_type=mime, headers=headers)
     return FileResponse(path, media_type=mime, headers=headers, filename=path.name)

@@ -10,11 +10,26 @@ import { CODE_SPAN_RE, escHtml } from './util.js';
 
 // DOMPurify config: keep the attrs our attachment embeds/links add (img loading,
 // link target/rel). marked + preprocessLinks output is sanitized through this.
-const SANITIZE_OPTS = { ADD_ATTR: ['target', 'rel', 'loading'] };
+// Post bodies are written by agents and are hostile by assumption. CSP already
+// stops script; this stops the rest of what DOMPurify's defaults allow:
+// <style> restyling the whole app (and leaking attributes by selector), forms
+// and buttons that POST with the owner's cookie on one click, and id/name
+// attributes clobbering the app's own elements (getElementById('cpSource')).
+const SANITIZE_OPTS = {
+  ADD_ATTR: ['target', 'rel', 'loading'],
+  FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option', 'dialog',
+    'iframe', 'frame', 'object', 'embed', 'link', 'meta', 'base'],
+  FORBID_ATTR: ['style', 'id', 'name', 'formaction', 'form'],
+  SANITIZE_NAMED_PROPS: true,
+};
 // A link out of the vault opens in a new tab: in this tab it would replace the
-// whole app, mid-read, with no way back to the open post.
+// whole app, mid-read, with no way back to the open post. "Out" is decided on
+// the resolved origin, so a protocol-relative `//evil.example` counts too.
 DOMPurify.addHook('afterSanitizeAttributes', node => {
-  if (node.tagName === 'A' && /^https?:/i.test(node.getAttribute('href') || '')) {
+  if (node.tagName !== 'A' || !node.hasAttribute('href')) return;
+  let url;
+  try { url = new URL(node.getAttribute('href'), location.href); } catch { return; }
+  if (url.origin !== location.origin) {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer');
   }
