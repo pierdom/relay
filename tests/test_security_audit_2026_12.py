@@ -360,3 +360,24 @@ def test_upload_slots_are_capped_per_key():
         ingest.registry.create_slot("bot")
     ingest.registry.create_slot("someone-else")
     ingest.registry.reset()
+
+
+# ── M-7: the stdio bridge's `path` reads only ordinary files under its roots ─
+
+
+def test_bridge_path_refuses_hidden_and_outside_files(tmp_path, monkeypatch):
+    from relay_mcp import server as bridge
+
+    root = tmp_path / "docs"
+    (root / ".ssh").mkdir(parents=True)
+    (root / ".ssh" / "id_ed25519").write_text("key")
+    (root / ".env").write_text("API_KEY=x")
+    (root / "report.pdf").write_text("ok")
+    (root / "link.pdf").symlink_to(root / ".env")
+    outside = tmp_path / "elsewhere.pdf"
+    outside.write_text("no")
+    monkeypatch.setenv("RELAY_MCP_UPLOAD_ROOTS", str(root))
+
+    assert bridge._allowed_local_path(str(root / "report.pdf")) == (root / "report.pdf").resolve()
+    for bad in (root / ".ssh" / "id_ed25519", root / ".env", root / "link.pdf", outside):
+        assert bridge._allowed_local_path(str(bad)) is None
