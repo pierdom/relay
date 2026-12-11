@@ -23,7 +23,7 @@ cp .env.example .env        # set API_KEY at minimum
 uv run python -m uvicorn relay.main:app --reload
 ```
 
-Serves `http://localhost:8000`, interactive API docs at `/docs`.
+Serves `http://localhost:8000`, interactive API reference in docs/api.md (`/docs` with `RELAY_API_DOCS=true`).
 
 ## Installation — Docker
 
@@ -64,13 +64,15 @@ echo "API_KEY=$(openssl rand -hex 32)" >> .env
 | `SECURE_COOKIES` | `true` | `Secure` session cookie; `false` for plain HTTP |
 | `ATTACHMENT_MAX_MB` | `25` | Upload limit, all transports (413 above it) |
 | `ATTACHMENT_UPLOAD_TTL_SECONDS` | `3600` | Presigned upload slot lifetime |
-| `ATTACHMENT_FETCH_TIMEOUT_SECONDS` | `20` | Timeout for a server-side `source_url` fetch |
+| `ATTACHMENT_FETCH_TIMEOUT_SECONDS` | `20` | Timeout for a server-side `source_url` fetch (per read; the whole fetch gets 3×) |
+| `RELAY_FETCH_ALLOW_PRIVATE` | `false` | Let `source_url` reach private, docker and Tailscale addresses (a homelab file server). Off because a fetched body is stored and readable back by any key |
+| `RELAY_API_DOCS` | `false` | Serve Swagger UI (`/docs`) and ReDoc (`/redoc`). Off because both load CDN script into relay's origin; `/openapi.json` stays |
 | `OIDC_ISSUER` | `""` | OIDC provider URL; with the client credentials below, enables Login with OIDC (blank = paste-a-key login) |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | `""` | Confidential client credentials |
 | `SESSION_SECRET` | `""` | Signs the session cookie (falls back to `API_KEY`, with a startup warning when OIDC is on). `openssl rand -hex 32` |
 | `SESSION_MAX_AGE_HOURS` | `720` | Session lifetime (30 days) |
 | `OIDC_ALLOWED_SUBS` | `""` | `sub` allowlist — immutable ids, preferred over email |
-| `OIDC_ALLOWED_EMAILS` | `""` | Verified-email allowlist. Both empty = any user your IdP authenticates |
+| `OIDC_ALLOWED_EMAILS` | `""` | Verified-email allowlist. Both empty = every OIDC login is refused |
 | `MCP_OAUTH_ENABLED` | `false` | OAuth 2.1 + Dynamic Client Registration on `/mcp`; `API_KEY` keeps working |
 | `MCP_REQUIRED_SCOPES` | `relay` | Scope required on `/mcp` |
 | `MCP_ALLOWED_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com,*.mistral.ai` | DCR redirect hosts, https only; blank = any. `*.x` matches subdomains, not the apex — list both if needed |
@@ -111,7 +113,7 @@ Required for remote use; any standard OIDC provider works. For self-hosting, [Po
    OIDC_CLIENT_ID=relay
    OIDC_CLIENT_SECRET=<secret>
    ```
-3. **Restrict who can sign in** — `OIDC_ALLOWED_SUBS=abc123,def456` (preferred: immutable) or `OIDC_ALLOWED_EMAILS=alice@example.com`. Leaving both empty admits **any** user of your IdP.
+3. **Restrict who can sign in** — `OIDC_ALLOWED_SUBS=abc123,def456` (preferred: immutable) or `OIDC_ALLOWED_EMAILS=alice@example.com`. Leaving both empty refuses every login (relay warns at startup).
 4. **Restart.** The login card now offers "Login with OIDC".
 
 ---
@@ -122,7 +124,7 @@ Lets Claude.ai, ChatGPT and other remote clients sign in with OAuth + Dynamic Cl
 
 1. Add `<RELAY_BASE_URL>/mcp/oauth/callback` to your IdP's redirect URIs.
 2. Set `MCP_OAUTH_ENABLED=true`.
-3. Keep `OIDC_ALLOWED_SUBS` non-empty — an empty allowlist gives any IdP user full MCP access.
+3. Set `OIDC_ALLOWED_SUBS` — with an empty allowlist no OAuth login succeeds. It is re-checked on every token refresh, so removing a sub ends that session within the access token's lifetime.
 4. Add other clients to `MCP_ALLOWED_REDIRECT_HOSTS` if needed (e.g. `www.perplexity.ai`).
 5. Restart, then in the client's connector dialog give only a name and `<RELAY_BASE_URL>/mcp`.
 

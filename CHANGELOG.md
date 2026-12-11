@@ -4,6 +4,29 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.36.0] — 2026-12-11
+
+Security audit (2026-12). Several defaults change — read **Changed** before upgrading.
+
+### Security
+- **Vault content can no longer run code**: relay's git history ran with whatever config a nested repository in the vault carried, so a folder with its own `.git` and `core.fsmonitor` ran a program on every write. Every git setting that can execute is now pinned off; a vault `.gitattributes` can no longer stop history either
+- **Tag-scoped keys stay in scope**: renaming a post rewrote `[[links]]` in every other post — including the master document — without checking the key could write them; a newer post with an existing title took over that title's links; deleting an attachment merged the embedders' tags, so an untagged embedder didn't count, and could reach files outside `assets/`. All closed; a shared title now resolves to the oldest post everywhere
+- **Hostile post content in the browser**: post bodies can no longer carry `<style>`, forms, buttons, inputs, frames or `id`/`name` attributes (restyling, one-click POSTs, clobbering the app's own elements); DOMPurify 3.2.5 → 3.5.1; protocol-relative links open in a new tab; logout is POST-only (an `<img>` pointing at it signed you out on every feed load)
+- **Startup and the event loop**: one malformed note (bad YAML, a YAML alias bomb, odd types) stopped relay from starting; it is now skipped with a warning. Link and heading scans are linear-time (20 KB of `[[` froze the server for seconds)
+- **Files**: writes and deletes never follow a symlink out of the vault; an attachment named `*.md` can no longer become a post; control characters in a filename no longer reach history (they hid commits and once passed git an argument)
+- **OAuth / sessions**: removing someone from the allowlist now ends their MCP session at the next refresh (fastmcp's server-side refresh skipped the check); `/register` bodies capped at 16 KiB; `POST /session` refuses cross-site requests and non-string keys; the SSE stream re-checks credentials on a clock; upload slots belong to the key that minted them (one PUT, 16 open per key)
+- **Headers**: every response carries `nosniff`, `Referrer-Policy` and `X-Frame-Options`; non-HTML responses and attachments get a script-less sandbox CSP
+- **Dependencies**: pyjwt, joserfc, urllib3, filelock, dnspython, msgpack and opentelemetry-api upgraded past open advisories; a weekly `audit.yml` run now *fails* on any advisory not accepted with a reason in `scripts/audit_deps.py`; Dependabot uses the `uv` ecosystem, so its PRs carry `uv.lock`
+
+### Changed
+- **An empty OIDC allowlist refuses every login** (browser and MCP OAuth) instead of admitting any account your identity provider knows. Set `OIDC_ALLOWED_SUBS`
+- **`source_url` no longer fetches private, docker or Tailscale addresses**; set `RELAY_FETCH_ALLOW_PRIVATE=true` to allow a homelab file server
+- **`/docs` and `/redoc` are off** (they load CDN script into relay's origin); `RELAY_API_DOCS=true` turns them on. `/openapi.json` stays
+- **Startup refuses an empty or placeholder (`change-me…`) `API_KEY`**
+- The stdio bridge's `path` uploads only non-hidden files under `RELAY_MCP_UPLOAD_ROOTS` (default: your home directory)
+
+---
+
 ## [1.35.0] — 2026-11-17
 
 ### Added
