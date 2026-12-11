@@ -64,12 +64,15 @@ def _authorized(sub: str, email: str, email_verified: bool) -> bool:
 
     Prefer the immutable `sub`; email matching requires a *verified* email so a
     user who can edit their own profile email on the IdP can't spoof their way
-    onto the allowlist. No allowlist configured => any authenticated user.
+    onto the allowlist. No allowlist configured => nobody: relay is one
+    person's vault, and "any account the IdP will authenticate" turned a
+    family member's account, or an IdP with sign-ups on, into full access
+    (to the browser and, through the same check, to MCP OAuth).
     """
     subs = settings.allowed_subs
     emails = settings.allowed_emails
     if not subs and not emails:
-        return True
+        return False
     if subs and sub in subs:
         return True
     return bool(emails and email_verified and email in emails)

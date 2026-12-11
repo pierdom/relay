@@ -309,3 +309,16 @@ def test_public_fetch_targets_stay_allowed():
     from relay import ingest
 
     assert not ingest._is_blocked_ip(ipaddress.ip_address("93.184.215.14"))
+
+
+# ── A-6: placeholder or empty keys refuse to start ───────────────────────────
+
+
+@pytest.mark.parametrize("key", ["", "   ", "change-me", "Change-Me-Too"])
+def test_guessable_api_key_refuses_to_start(key, monkeypatch):
+    from relay import main
+    from relay.config import settings
+
+    monkeypatch.setattr(settings, "api_key", key)
+    with pytest.raises(RuntimeError):
+        main._check_secrets()

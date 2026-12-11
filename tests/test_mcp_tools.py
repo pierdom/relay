@@ -488,14 +488,70 @@ async def test_relay_oidc_proxy_denies_a_sub_not_on_the_allowlist(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_relay_oidc_proxy_allows_any_identity_when_no_allowlist_configured(monkeypatch):
+async def test_relay_oidc_proxy_refuses_everyone_when_no_allowlist_configured(monkeypatch):
+    """Fail closed: an empty allowlist used to mint MCP tokens for any IdP user."""
     id_token, keyset = _signed_id_token(sub="anyone-at-all")
     _prime_jwks_cache(monkeypatch, keyset)
     monkeypatch.setattr(settings, "oidc_allowed_subs", "")
     monkeypatch.setattr(settings, "oidc_allowed_emails", "")
 
-    claims = await mcp_server._RelayOIDCProxy._extract_upstream_claims(object(), {"id_token": id_token})
-    assert claims["sub"] == "anyone-at-all"
+    with pytest.raises(TokenError):
+        await mcp_server._RelayOIDCProxy._extract_upstream_claims(object(), {"id_token": id_token})
+
+
+class _FakeTokenStore:
+    def __init__(self):
+        self.deleted: list[str] = []
+
+    async def delete(self, *, key):
+        self.deleted.append(key)
+
+
+def _proxy_with_stubbed_parent_refresh(monkeypatch, id_token: str):
+    """A _RelayOIDCProxy without its constructor (network discovery), whose
+    parent transparent refresh returns a token set carrying ``id_token``."""
+    from types import SimpleNamespace
+
+    refreshed = SimpleNamespace(upstream_token_id="up-1", raw_token_data={"id_token": id_token})
+
+    async def parent_refresh(self, upstream_token_set):
+        return refreshed
+
+    for base in mcp_server._RelayOIDCProxy.__mro__[1:]:
+        if "_try_transparent_refresh" in vars(base):
+            monkeypatch.setattr(base, "_try_transparent_refresh", parent_refresh)
+            break
+    proxy = object.__new__(mcp_server._RelayOIDCProxy)
+    proxy._upstream_token_store = _FakeTokenStore()
+    return proxy, refreshed
+
+
+@pytest.mark.asyncio
+async def test_transparent_refresh_denies_a_sub_removed_from_the_allowlist(monkeypatch):
+    """fastmcp's server-side refresh skipped the allowlist: a removed user kept
+    /mcp access. The stored token must be gone too — fastmcp's fallback re-reads
+    the store after a failed refresh and would otherwise accept it."""
+    id_token, keyset = _signed_id_token(sub="removed-user")
+    _prime_jwks_cache(monkeypatch, keyset)
+    monkeypatch.setattr(settings, "oidc_allowed_subs", "user-123")
+    monkeypatch.setattr(settings, "oidc_allowed_emails", "")
+    proxy, _ = _proxy_with_stubbed_parent_refresh(monkeypatch, id_token)
+
+    with pytest.raises(TokenError):
+        await proxy._try_transparent_refresh(object())
+    assert proxy._upstream_token_store.deleted == ["up-1"]
+
+
+@pytest.mark.asyncio
+async def test_transparent_refresh_keeps_an_allowlisted_sub(monkeypatch):
+    id_token, keyset = _signed_id_token(sub="user-123")
+    _prime_jwks_cache(monkeypatch, keyset)
+    monkeypatch.setattr(settings, "oidc_allowed_subs", "user-123")
+    monkeypatch.setattr(settings, "oidc_allowed_emails", "")
+    proxy, refreshed = _proxy_with_stubbed_parent_refresh(monkeypatch, id_token)
+
+    assert await proxy._try_transparent_refresh(object()) is refreshed
+    assert proxy._upstream_token_store.deleted == []
 
 
 @pytest.mark.asyncio
