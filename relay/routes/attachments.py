@@ -60,30 +60,30 @@ async def create_attachment(
     "/attachments/uploads",
     response_model=UploadSlotResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_api_key)],
 )
-async def create_upload_slot() -> UploadSlotResponse:
+async def create_upload_slot(actor: Actor = Depends(require_api_key)) -> UploadSlotResponse:
     """Mint a presigned upload slot. PUT the raw bytes to the returned
     ``upload_url``, then call ``POST /attachments`` with ``upload_id`` to file it.
     Lets real files reach the vault without base64 in the request body."""
-    return service.create_upload_slot()
+    return service.create_upload_slot(actor=actor)
 
 
 @router.put(
     "/attachments/uploads/{upload_id}",
     response_model=UploadStatusResponse,
-    dependencies=[Depends(require_api_key)],
 )
-async def put_upload_bytes(upload_id: str, request: Request) -> UploadStatusResponse:
+async def put_upload_bytes(
+    upload_id: str, request: Request, actor: Actor = Depends(require_api_key)
+) -> UploadStatusResponse:
     """Stream raw bytes into a presigned upload slot (single, capped body)."""
     try:
         size = await ingest.stage_upload(
-            upload_id, request.stream(), max_bytes=settings.attachment_max_bytes
+            upload_id, request.stream(), max_bytes=settings.attachment_max_bytes, owner=actor.name if actor else None
         )
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"upload slot '{upload_id}' is unknown or expired",
+            detail=f"upload slot '{upload_id}' is unknown, expired, already filled, or another key's",
         ) from None
     except ingest.FetchError as exc:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=str(exc)) from exc
@@ -126,7 +126,15 @@ async def get_attachment(name: str) -> FileResponse:
     if path is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Attachment not found")
     mime = vault.attachment_mime(path)
-    headers = {"X-Content-Type-Options": "nosniff"}
+    # sandbox: whatever an attachment is, it runs nothing in relay's origin even
+    # if a browser renders it (a mislabelled image type, text). Not for a PDF:
+    # Chrome refuses to show one under `sandbox`, and the PDF viewer's own
+    # scripts run in the viewer's context, never relay's DOM.
+    csp = "default-src 'none'; img-src 'self'; media-src 'self'; frame-ancestors 'none'"
+    headers = {
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": csp if mime == "application/pdf" else csp + "; sandbox",
+    }
     if _renders_inline(mime):
         return FileResponse(path, media_type=mime, headers=headers)
     return FileResponse(path, media_type=mime, headers=headers, filename=path.name)

@@ -167,6 +167,11 @@ class Settings(BaseSettings):
         default=True,
         validation_alias=AliasChoices("RELAY_WATCH_ENABLED", "WATCH_ENABLED"),
     )
+    # Swagger UI (/docs) and ReDoc (/redoc). Off by default: both pages pull
+    # floating-version script from cdn.jsdelivr.net into relay's origin with no
+    # CSP — a CDN compromise would run with the owner's session cookie. The
+    # schema itself stays at /openapi.json; docs/api.md is the reference.
+    api_docs: bool = Field(default=False, validation_alias=AliasChoices("RELAY_API_DOCS"))
     # Commit the vault to a git repo after every write, so a clobbered post is
     # recoverable (`git log`/`revert`). Degrades to a no-op with one warning if
     # the git binary is missing — history never gates a write.
@@ -232,6 +237,9 @@ class Settings(BaseSettings):
     attachment_upload_ttl_seconds: int = 3600  # 1h
     # Timeout (seconds) for a server-side source_url fetch on add_attachment.
     attachment_fetch_timeout_seconds: int = 20
+    # Let source_url fetch private/LAN/Tailscale addresses (a homelab file
+    # server). Off: see ingest._is_blocked_ip for what it exposes when on.
+    fetch_allow_private: bool = Field(default=False, validation_alias=AliasChoices("RELAY_FETCH_ALLOW_PRIVATE"))
 
     # --- Web UI OIDC (PocketID). All optional; absent => OIDC login disabled,
     # the API-key paste + bearer paths keep working unchanged. ---

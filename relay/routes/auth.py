@@ -7,7 +7,7 @@ from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 
-from ..auth import SESSION_COOKIE, create_session, verify_session
+from ..auth import SESSION_COOKIE, create_session, is_cross_site, verify_session
 from ..config import settings
 from ..identity import resolve_bearer
 
@@ -64,12 +64,15 @@ def _authorized(sub: str, email: str, email_verified: bool) -> bool:
 
     Prefer the immutable `sub`; email matching requires a *verified* email so a
     user who can edit their own profile email on the IdP can't spoof their way
-    onto the allowlist. No allowlist configured => any authenticated user.
+    onto the allowlist. No allowlist configured => nobody: relay is one
+    person's vault, and "any account the IdP will authenticate" turned a
+    family member's account, or an IdP with sign-ups on, into full access
+    (to the browser and, through the same check, to MCP OAuth).
     """
     subs = settings.allowed_subs
     emails = settings.allowed_emails
     if not subs and not emails:
-        return True
+        return False
     if subs and sub in subs:
         return True
     return bool(emails and email_verified and email in emails)
@@ -153,7 +156,9 @@ async def auth_me(relay_session: str | None = Cookie(default=None)) -> dict:
     }
 
 
-@router.get("/auth/logout", include_in_schema=False)
+# POST, never GET: a post body may point an <img> at any same-origin path, and a
+# GET logout signed the owner out on every feed load that rendered that post.
+@router.post("/auth/logout", include_in_schema=False)
 async def auth_logout():
     # The session is a stateless signed cookie: clearing it is the logout.
     resp = RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
@@ -166,14 +171,23 @@ async def auth_logout():
 
 @router.post("/session", include_in_schema=False)
 async def session_create(request: Request, response: Response) -> dict:
+    # Cross-site: a login CSRF would swap the owner's session for an attacker's
+    # (scoped) key. The content type must be exactly JSON — `text/plain;
+    # application/json` is CORS-safelisted, so a substring test let a no-cors
+    # cross-site request through.
+    if is_cross_site(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-site request refused")
     key = ""
-    ct = request.headers.get("content-type", "")
-    if "application/json" in ct:
+    ct = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if ct == "application/json":
         try:
             body = await request.json()
-            key = body.get("key", "")
-        except Exception:
-            pass
+        except ValueError:
+            body = None
+        # Only a string is a key: anything else reached resolve_bearer's
+        # .encode() and answered 500.
+        candidate = body.get("key") if isinstance(body, dict) else None
+        key = candidate if isinstance(candidate, str) else ""
     auth = request.headers.get("authorization", "")
     if not key and auth.startswith("Bearer "):
         key = auth[7:]

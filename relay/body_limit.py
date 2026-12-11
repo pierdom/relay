@@ -21,6 +21,9 @@ MAX_BODY_BYTES = 4 * 1024 * 1024
 _ENVELOPE_BYTES = 64 * 1024
 
 
+REGISTER_BODY_BYTES = 16 * 1024
+
+
 def limit_for(method: str, path: str) -> int | None:
     """The body cap for one request, or None where something else enforces one."""
     if path == "/mcp" or path.startswith("/mcp/"):
@@ -29,6 +32,11 @@ def limit_for(method: str, path: str) -> int | None:
         return None  # streamed to disk under attachment_max_bytes (ingest.stage_upload)
     if method == "POST" and path == "/attachments":
         return -(-settings.attachment_max_bytes // 3) * 4 + _ENVELOPE_BYTES
+    if path == "/register":
+        # OAuth dynamic client registration: unauthenticated by spec, and every
+        # registration is stored for good. A real one is well under 2 KiB; at
+        # the general cap each request could write ~7 MB into the vault volume.
+        return REGISTER_BODY_BYTES
     return MAX_BODY_BYTES
 
 

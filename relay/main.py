@@ -68,6 +68,20 @@ async def _embedding_idle_unload_loop() -> None:
             logger.exception("Embedding idle-unload check failed")
 
 
+def _check_secrets() -> None:
+    """Refuse to start on a key anyone could guess. An empty API_KEY with no
+    SESSION_SECRET also left the cookie-signing key empty, so a session cookie
+    could be forged outright. Short keys only warn (they may be deliberate)."""
+    keys = {"API_KEY": settings.api_key, **{f"RELAY_API_KEYS[{n}]": k for n, k in settings.named_api_keys.items()}}
+    for label, key in keys.items():
+        if not key.strip() or key.strip().lower().startswith("change-me"):
+            raise RuntimeError(f"{label} is empty or still the .env.example placeholder; set a random key")
+        if len(key) < 24:
+            logging.getLogger(__name__).warning("%s is shorter than 24 characters; use a long random key", label)
+    if settings.session_secret and len(settings.session_secret) < 32:
+        logging.getLogger(__name__).warning("SESSION_SECRET is shorter than 32 characters")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     _concurrency = int(os.environ.get("WEB_CONCURRENCY", "1"))
@@ -77,11 +91,17 @@ async def lifespan(app: FastAPI):
             "Multiple workers corrupt upload-slot state and id allocation. "
             "See docs/setup.md."
         )
+    _check_secrets()
     app_status.mark_started()
     if settings.oidc_enabled and not settings.session_secret:
         logging.getLogger(__name__).warning(
             "SESSION_SECRET is unset: the browser session cookie is signed with API_KEY. "
             "Set a dedicated SESSION_SECRET so one secret does not serve two roles."
+        )
+    if settings.oidc_enabled and not settings.allowed_subs and not settings.allowed_emails:
+        logging.getLogger(__name__).warning(
+            "OIDC is configured but OIDC_ALLOWED_SUBS and OIDC_ALLOWED_EMAILS are both empty: "
+            "every OIDC login (browser and MCP OAuth) will be refused. Set your own sub."
         )
     await init_db()
     # Presigned upload slots are in-memory + disk-staged; any bytes left in the
@@ -140,7 +160,13 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="relay", version=__version__, lifespan=lifespan)
+app = FastAPI(
+    title="relay",
+    version=__version__,
+    lifespan=lifespan,
+    docs_url="/docs" if settings.api_docs else None,
+    redoc_url="/redoc" if settings.api_docs else None,
+)
 
 
 @app.exception_handler(ServiceError)
@@ -149,9 +175,46 @@ async def _service_error(_request: Request, exc: ServiceError) -> JSONResponse:
     return JSONResponse({"detail": exc.detail}, status_code=exc.status)
 
 
+class _BaselineHeaders:
+    """Headers every response gets unless the route set its own: nothing relay
+    serves should be MIME-sniffed, framed, or leak its URL as a referrer, and
+    anything that isn't HTML (the UI shell and the OAuth consent page set their
+    own CSP) has no reason to run script or load anything. Pure ASGI, so the
+    SSE and MCP streams pass through untouched."""
+
+    _DEFAULTS = (
+        (b"x-content-type-options", b"nosniff"),
+        (b"referrer-policy", b"same-origin"),
+        (b"x-frame-options", b"DENY"),
+    )
+    _NON_HTML_CSP = (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'; sandbox")
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {k.lower() for k, _ in headers}
+                ctype = next((v for k, v in headers if k.lower() == b"content-type"), b"")
+                wanted = list(self._DEFAULTS)
+                if not ctype.startswith(b"text/html"):
+                    wanted.append(self._NON_HTML_CSP)
+                headers += [(k, v) for k, v in wanted if k not in present]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
 # Inside the metrics middleware, so a 413 is counted.
 app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(metrics.MetricsMiddleware)
+app.add_middleware(_BaselineHeaders)
 
 # Holds transient OAuth state (state/nonce/PKCE verifier) between /auth/login and
 # /auth/callback. SameSite=lax so it survives the top-level redirect back from

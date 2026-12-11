@@ -2,9 +2,9 @@
 
 ## Authentication
 
-Every endpoint needs `Authorization: Bearer <API_KEY>`; the browser UI may use its `relay_session` cookie instead (same check, plus cookie-authenticated writes refuse cross-site requests). Swagger UI at `/docs`. Named keys and per-key scopes: [auth.md](auth.md).
+Every endpoint needs `Authorization: Bearer <API_KEY>`; the browser UI may use its `relay_session` cookie instead (same check, plus cookie-authenticated writes refuse cross-site requests). Swagger UI at `/docs` when `RELAY_API_DOCS=true`. Named keys and per-key scopes: [auth.md](auth.md).
 
-**Public, no auth:** `/health`; the UI shell and static files (`/`, `/ui`, `/id/{id}`, `/static/*`, `/assets/*`, `/favicon.ico`); the API schema (`/docs`, `/redoc`, `/openapi.json` — no secrets, the repo is public); the login bootstrap (`/auth/*`, and `POST /session`, which takes the key itself); and with MCP OAuth on, fastmcp's OAuth surface — metadata, `/register`, `/authorize`, `/token`, `/consent`, `/mcp/oauth/callback` (the IdP's return leg, before login by definition; a binding cookie ties it to the browser that saw the consent screen). Anything else, unmatched paths included, answers 401.
+**Public, no auth:** `/health`; the UI shell and static files (`/`, `/ui`, `/id/{id}`, `/static/*`, `/assets/*`, `/favicon.ico`); the API schema (`/openapi.json` — no secrets, the repo is public; `/docs` and `/redoc` only with `RELAY_API_DOCS=true`); the login bootstrap (`/auth/*` — `POST /auth/logout`, never GET — and `POST /session`, which takes the key itself); and with MCP OAuth on, fastmcp's OAuth surface — metadata, `/register`, `/authorize`, `/token`, `/consent`, `/mcp/oauth/callback` (the IdP's return leg, before login by definition; a binding cookie ties it to the browser that saw the consent screen). Anything else, unmatched paths included, answers 401.
 
 **Request bodies are capped at 4 MiB** (413 above it), the same cap MCP applies. `POST /attachments` allows an inline base64 file up to `ATTACHMENT_MAX_MB`; `PUT /attachments/uploads/{id}` streams raw bytes under that cap.
 

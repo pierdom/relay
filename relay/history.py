@@ -58,11 +58,27 @@ _available: bool | None = None
 # dash, an arrow, an accent or «» parsed to a path that does not exist, its blob
 # read failed, and the post reported *no history at all* — and could not be
 # restored. Titles are filenames here, so that was most of a real vault.
+#
+# The rest is a lockdown, because the work-tree is the vault and the vault is
+# written by others (Obsidian, Syncthing peers, agents through attachments). A
+# folder carrying its own `.git` becomes a gitlink, and `git add`/`status` then
+# run a child git *inside it* that honours that repo's config — a
+# `core.fsmonitor=<program>` there ran the program on every relay write. `-c`
+# outranks every config file and reaches child gits (GIT_CONFIG_PARAMETERS), so
+# nothing a file can say turns any of these back on: no fsmonitor hook, no
+# hooks, no submodule recursion, no attributes file from the host.
 _IDENTITY_NAME = "relay"
 _IDENTITY = (
     "-c", f"user.name={_IDENTITY_NAME}",
     "-c", "user.email=relay@localhost",
     "-c", "core.quotePath=false",
+    "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "core.attributesFile=/dev/null",
+    "-c", "diff.ignoreSubmodules=all",
+    "-c", "status.submoduleSummary=false",
+    "-c", "submodule.recurse=false",
+    "-c", "protocol.allow=never",
 )
 
 _TIMEOUT_SECONDS = 30
@@ -181,6 +197,13 @@ def _init_sync() -> bool:
     info = git_dir / "info"
     info.mkdir(parents=True, exist_ok=True)
     (info / "exclude").write_text(".relay/\n.*\n", encoding="utf-8")
+    # info/attributes outranks a `.gitattributes` in the vault (excluded from
+    # tracking, but git still reads it): `* working-tree-encoding=UTF-16` there
+    # made every `git add` fail and history silently stopped, and a filter or
+    # diff driver must never be selectable by vault content.
+    (info / "attributes").write_text(
+        "* !working-tree-encoding !filter !diff !merge !text !eol !ident\n", encoding="utf-8"
+    )
     return True
 
 
@@ -208,7 +231,10 @@ def _commit_sync(message: str, author: str | None = None) -> bool:
     if staged.returncode:
         logger.warning("Vault history: staging failed — %s", staged.stderr.strip())
         return False
-    args = ("commit", "-m", message) if author is None else ("commit", f"--author={author}", "-m", message)
+    message = _clean_line(message) or "relay"
+    args = (
+        ("commit", "-m", message) if author is None else ("commit", f"--author={_clean_line(author)}", "-m", message)
+    )
     done = _run(*args)
     if done.returncode == 0:
         return True
@@ -276,6 +302,16 @@ def reset_state_for_tests() -> None:
 # Record/field separators: a subject line can contain anything printable, so the
 # parser keys on control characters rather than a punctuation convention.
 _RS, _FS = "\x1e", "\x1f"
+_SHA_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+# Control characters never reach a commit: titles from vault filenames aren't
+# sanitized the way API titles are, and a \x1e/\x1f in a subject shifted the
+# parsed fields — hiding the commit from /changes and the deleted list, and
+# once handing git an argument of the subject's choosing.
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _clean_line(text: str) -> str:
+    return _CONTROL_RE.sub(" ", text).strip()
 # `%an`/`%ae` are the git *author* (see `_commit_sync`'s `--author`), not
 # `%cn`/`%ce` (the pinned `relay` committer). A revision carries the name only;
 # the changelog below also keeps the email.
@@ -650,8 +686,11 @@ def _deleted_entries(revisions: str) -> list[Deletion]:
             continue
         _sha, parents, when, message = parts
         parent = parents.split(" ")[0]
-        if not parent:
-            continue   # a delete in the initial commit cannot happen, but be safe
+        if not _SHA_RE.fullmatch(parent):
+            # Empty: a delete in the initial commit (cannot happen). Anything
+            # else that isn't a sha came from a commit message holding our own
+            # separators — never pass it to git as an argument (`--output=…`).
+            continue
         for path in (p.strip() for p in names.split("\n")):
             if not path or is_hidden_relpath(path):
                 continue

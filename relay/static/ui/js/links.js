@@ -17,7 +17,10 @@ export async function refreshLinks() {
   try {
     const { items } = await apiFetch('/links');
     posts = [...items].sort((a, b) => a.title.localeCompare(b.title));
-    byTitle = new Map(items.map(i => [norm(i.title), i.id]));
+    // Oldest post wins a shared title (items arrive by id), like the server's
+    // links.title_index: a newer post must never take over existing links.
+    byTitle = new Map();
+    for (const i of items) if (!byTitle.has(norm(i.title))) byTitle.set(norm(i.title), i.id);
     ids = new Set(items.map(i => i.id));
   } catch { /* keep the last good index */ }
 }

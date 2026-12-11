@@ -20,7 +20,7 @@ relay exposes its whole API as **27 MCP tools**, so Claude or any MCP agent can 
 | `get_related` | Posts close by embedding that aren't cross-linked either way — a to-do list of missing links, not "more like this". Errors without embeddings |
 | `list_deleted_posts` | Deleted but restorable posts: id, title, restorable sha, reason |
 | `list_changes` | The vault changelog — see [below](#the-vault-changelog). Errors if history is off |
-| `add_attachment` | Attach a file from `source_url` (server fetches), `upload_id` (a filled slot) or `data` (base64, tiny files). `post_id` appends `![[file]]` to that post. The stdio bridge also takes `path`, a local file |
+| `add_attachment` | Attach a file from `source_url` (server fetches), `upload_id` (a filled slot) or `data` (base64, tiny files). `post_id` appends `![[file]]` to that post. The stdio bridge also takes `path`, a local file: not hidden (no `.ssh`, `.env`, …) and under `RELAY_MCP_UPLOAD_ROOTS` (`:`-separated; default your home directory) |
 | `create_upload` | Mint a presigned slot (`upload_id` + `upload_url`): PUT the bytes, then `add_attachment(upload_id=…)` |
 | `get_attachment` | Fetch an attachment; images return as image content |
 | `list_attachments` | List attachments, by `post_id` or `folder` |
@@ -118,7 +118,7 @@ claude mcp add --transport http relay https://your-relay-host/mcp \
 
 ## Connect via the stdio bridge
 
-For clients without remote MCP: `relay-mcp` bridges stdio to `/mcp` — same tools and results, plus a local `path` on `add_attachment`. Needs a checkout and `uv`. In `~/Library/Application Support/Claude/claude_desktop_config.json`:
+For clients without remote MCP: `relay-mcp` bridges stdio to `/mcp` — same tools and results, plus a local `path` on `add_attachment` (confined to `RELAY_MCP_UPLOAD_ROOTS`, default home, never a hidden file). Needs a checkout and `uv`. In `~/Library/Application Support/Claude/claude_desktop_config.json`:
 
 ```json
 {

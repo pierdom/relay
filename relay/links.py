@@ -24,7 +24,10 @@ from . import markdown_scan
 # paragraph after paragraph looking for the next "]]" anywhere in the file.
 # Confining every group to one line makes that physically impossible: a
 # same-line "]]" is the only thing that can ever end a match.
-WIKILINK_RE = re.compile(r"(!)?\[\[([^\]|#\n]+?)(#[^\]|\n]+)?(?:\|([^\]\n]+))?\]\]")
+# No group may contain "[" either (titles can't — sanitize_title strips it): a
+# run of "[[[[…" otherwise made every start position rescan the rest of the
+# line, quadratic — 20 KB of "[[" held the event loop for 7 s.
+WIKILINK_RE = re.compile(r"(!)?\[\[([^\[\]|#\n]+?)(#[^\[\]|\n]+)?(?:\|([^\[\]\n]+))?\]\]")
 # #123 id-reference: '#' + digits, not preceded by a word char or another '#'
 # (so markdown headings like "# Title" and "## x" never match).
 IDREF_RE = re.compile(r"(?<![\w#])#(\d{1,5})\b")
@@ -62,6 +65,21 @@ class Link:
 
 def norm_title(title: str) -> str:
     return title.strip().lower()
+
+
+def title_index(rows) -> dict[str, int]:
+    """``norm_title → id`` over rows carrying ``id`` and ``title``.
+
+    Titles are unique per folder, not per vault, so two posts can share one. The
+    oldest (lowest id) keeps it: a newer post — any agent can publish one — must
+    never take over ``[[links]]`` that already pointed somewhere else, or a key
+    could redirect the master document's links to a post of its own. The browser
+    (``links.js``) and the TUI resolve the same way.
+    """
+    index: dict[str, int] = {}
+    for row in sorted(rows, key=lambda r: r["id"]):
+        index.setdefault(norm_title(row["title"]), row["id"])
+    return index
 
 
 def extract_links(content: str, title_to_id: dict[str, int], ids: set[int]) -> list[Link]:

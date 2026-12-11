@@ -79,6 +79,8 @@ def isolated_vault(tmp_path, monkeypatch):
     holds them to somewhere under ``tmp_path``.
     """
     monkeypatch.setattr(settings, "vault_path", str(tmp_path / "_vault"))
+    # The stdio bridge reads local files only under these roots (default: home).
+    monkeypatch.setenv("RELAY_MCP_UPLOAD_ROOTS", str(tmp_path))
     # Vault history is on by default in production but off for the suite: it
     # shells out to git on every write, which would make unrelated tests slower
     # and dependent on a git binary. tests/test_history.py turns it back on.

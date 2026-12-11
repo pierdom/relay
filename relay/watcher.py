@@ -126,7 +126,13 @@ async def _reconcile_file(db: aiosqlite.Connection, path: Path) -> None:
         return
     if vault.was_self_write(path, text):
         return
-    meta, body = frontmatter.parse(text)
+    try:
+        meta, body = frontmatter.parse(text)
+    except frontmatter.FrontMatterError as exc:
+        # Left as it is on disk and out of the index until it parses again; the
+        # rest of the batch goes on.
+        logger.warning("Skipping %s: %s", path.name, exc)
+        return
     pid = meta.get("id")
     # The row this file is already indexed under, if any — `path` isn't unique
     # in the index, so an upsert under another id would leave that row behind.

@@ -93,6 +93,10 @@ class AttachmentError(ServiceError):
     status, message = 413, "Attachment is empty or too large"
 
 
+class UploadSlotsExhausted(ServiceError):
+    status, message = 429, "Too many open upload slots: fill or let some expire first"
+
+
 class AttachmentSourceError(ServiceError):
     """The attachment's bytes could not be obtained (bad base64, a failed
     source_url fetch, an unknown/expired/unfilled upload slot)."""
@@ -106,6 +110,15 @@ class InvalidTag(ServiceError):
 
 class InvalidFolder(ServiceError):
     """Not a plain first-level folder name — see ``folders.is_valid_name``."""
+
+
+class PathOutsideVault(ServiceError):
+    """A symlink inside the vault points out of it: relay never writes or
+    deletes through one (a planted ``Inbox/x.md -> /elsewhere`` turned a post
+    delete into an unlink of the link's target)."""
+
+    status = 409
+    message = "This note's path leads outside the vault (a symlink); fix it on disk"
 
 
 class ScopeDenied(ServiceError):

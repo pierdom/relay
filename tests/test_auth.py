@@ -45,12 +45,13 @@ def test_allowed_emails_parsing(monkeypatch):
     assert settings.allowed_emails == set()
 
 
-def test_authorized_no_allowlist_allows_any(monkeypatch):
+def test_authorized_no_allowlist_refuses_everyone(monkeypatch):
+    """Fail closed: an empty allowlist used to admit any account the IdP knew."""
     from relay.routes.auth import _authorized
 
     monkeypatch.setattr(settings, "oidc_allowed_subs", "")
     monkeypatch.setattr(settings, "oidc_allowed_emails", "")
-    assert _authorized("anyone", "x@y.com", False) is True
+    assert _authorized("anyone", "x@y.com", True) is False
 
 
 def test_authorized_by_sub(monkeypatch):
@@ -172,6 +173,7 @@ async def test_oidc_login_roundtrips_a_pending_post_id_through_the_callback(monk
     from relay.routes import auth as auth_routes
 
     monkeypatch.setattr(auth_routes, "_client", lambda: _FakeOIDCClient())
+    monkeypatch.setattr(settings, "oidc_allowed_subs", "user-1")  # an empty allowlist refuses everyone
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         callback = await _login_then_callback(c, "42")
     assert callback.status_code == 303
@@ -183,6 +185,7 @@ async def test_oidc_login_without_a_pending_post_id_falls_back_to_plain_root(mon
     from relay.routes import auth as auth_routes
 
     monkeypatch.setattr(auth_routes, "_client", lambda: _FakeOIDCClient())
+    monkeypatch.setattr(settings, "oidc_allowed_subs", "user-1")  # an empty allowlist refuses everyone
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         callback = await _login_then_callback(c, None)
     assert callback.headers["location"] == "/"
@@ -193,6 +196,7 @@ async def test_oidc_login_ignores_a_malformed_post_param(monkeypatch):
     from relay.routes import auth as auth_routes
 
     monkeypatch.setattr(auth_routes, "_client", lambda: _FakeOIDCClient())
+    monkeypatch.setattr(settings, "oidc_allowed_subs", "user-1")  # an empty allowlist refuses everyone
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
         callback = await _login_then_callback(c, "not-a-number")
     assert callback.headers["location"] == "/"

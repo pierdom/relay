@@ -232,7 +232,7 @@ _FRONTMATTER_RE = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n", re.DOTALL)
 _IMAGE_EMBED_RE = re.compile(r"!\[\[[^\]]*\]\]")
 _IMAGE_MD_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK_MD_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
-_WIKILINK_RE = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]")
+_WIKILINK_RE = re.compile(r"\[\[(?:[^\[\]|\n]*\|)?([^\[\]\n]*)\]\]")  # linear: see links.WIKILINK_RE
 # Emphasis/heading/quote/code markers. Underscores are left alone on purpose —
 # this vault is full of snake_case identifiers (RELAY_VAULT_PATH, tag names) that
 # an excerpt shouldn't mangle; literal `_emphasis_` surviving is the lesser evil.

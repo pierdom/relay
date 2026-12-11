@@ -68,7 +68,9 @@ _MIN_MEANINGFUL_ID_REF = 10
 # header block regardless of what it's actually counting (e.g. a per-domain
 # breakdown mentioned before the real total).
 _POST_COUNT_RE = re.compile(r"[·-]\s*(\d+)\s*post\b", re.IGNORECASE)
-_H1_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
+# Linear and one line: see sections._HEADING_RE. Group 1 keeps trailing spaces;
+# the caller collapses whitespace.
+_H1_RE = re.compile(r"^[ \t]*#[ \t]+(\S[^\n]*)$", re.MULTILINE)
 _WHITESPACE_RE = re.compile(r"\s+")
 
 # Per-post link findings, keyed by (rule, exact matched text) so a target
@@ -135,7 +137,10 @@ class _LinkIndex:
         one referencing post can point at the same deleted one."""
         if d.post_id not in self._ephemeral:
             text = await history.blob(d.sha, d.path)
-            tags = frontmatter.parse(text)[0]["tags"] if text is not None else []
+            try:
+                tags = frontmatter.parse(text)[0]["tags"] if text is not None else []
+            except frontmatter.FrontMatterError:
+                tags = []
             self._ephemeral[d.post_id] = folders.is_disposable(tags)
         return self._ephemeral[d.post_id]
 
@@ -310,7 +315,7 @@ async def run(db: aiosqlite.Connection) -> LintReport:
 
     ids = {r["id"] for r in rows}
     index = _LinkIndex(
-        title_to_id={links.norm_title(r["title"]): r["id"] for r in rows},
+        title_to_id=links.title_index(rows),
         ids=ids,
         attachment_names={name for name, _folder, _size in vault.list_attachments()},
         high_water_mark=vault.read_id_counter(),

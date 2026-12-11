@@ -979,7 +979,7 @@ function renderPost(post) {
     <div class="post-footer">
       <div class="post-footer-left">
         <span class="post-id-pill">#${post.id}</span>
-        <span class="post-time" title="${timeTitle}">${timeLabel}</span>
+        <span class="post-time" title="${escHtml(timeTitle)}">${timeLabel}</span>
         ${authorChip(post)}
         ${extractedUpdated ? `<span class="post-time t-doc-updated">updated ${escHtml(extractedUpdated)}</span>` : ''}
         ${mediaChip}

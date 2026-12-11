@@ -124,8 +124,9 @@ class _RelayOIDCProxy(OIDCProxy):
     `exchange_refresh_token` before any FastMCP access token is issued (the raise
     lands before `self.jwt_issuer.issue_access_token(...)` in each), so a real
     PocketID login by a non-allowlisted human still can't obtain a working `/mcp`
-    credential. Runs on every refresh too, not just initial login, so removing
-    someone from the allowlist ends their MCP session at its next refresh.
+    credential. Runs on every refresh too — the client's refresh grant and
+    fastmcp's server-side transparent refresh (`_try_transparent_refresh`) — so
+    removing someone from the allowlist ends their MCP session at its next one.
 
     Independently re-verifies the id_token's signature against PocketID's own
     JWKS rather than trusting `idp_tokens`'s contents unverified. Does not check
@@ -190,6 +191,30 @@ class _RelayOIDCProxy(OIDCProxy):
         marker = _refreshing_upstream.set(True)
         try:
             return await super().exchange_refresh_token(client, refresh_token, scopes)
+        finally:
+            _refreshing_upstream.reset(marker)
+
+    async def _try_transparent_refresh(self, upstream_token_set):
+        """Re-check the allowlist on fastmcp's *server-side* refresh too.
+
+        With `token_expiry_threshold_seconds` and the id_token `exp` clamp, the
+        usual refresh is not the client's refresh grant (`exchange_refresh_token`)
+        but this one, run inside `load_access_token` — and it never calls
+        `_extract_upstream_claims`, so someone removed from the allowlist kept a
+        working `/mcp` session indefinitely. The parent has already stored the
+        refreshed upstream token when it returns, and on any exception its caller
+        re-reads that store and accepts what it finds — so a denial deletes the
+        stored token before raising, or the raise would be silently undone.
+        """
+        marker = _refreshing_upstream.set(True)
+        try:
+            refreshed = await super()._try_transparent_refresh(upstream_token_set)
+            try:
+                await self._extract_upstream_claims(refreshed.raw_token_data)
+            except Exception:
+                await self._upstream_token_store.delete(key=refreshed.upstream_token_id)
+                raise
+            return refreshed
         finally:
             _refreshing_upstream.reset(marker)
 
@@ -1098,7 +1123,7 @@ async def add_attachment(
     tags={"write"},
 )
 async def create_upload() -> dict:
-    return service.create_upload_slot().model_dump()
+    return service.create_upload_slot(actor=_current_actor()).model_dump()
 
 
 @_tool(

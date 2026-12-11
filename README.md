@@ -68,7 +68,7 @@ docker compose up -d
 docker compose pull && docker compose up -d   # update
 ```
 
-Serves `http://localhost:8000`, API docs at `/docs`. Configuration, OIDC and MCP OAuth: [docs/setup.md](docs/setup.md).
+Serves `http://localhost:8000`, API reference in docs/api.md (`/docs` with `RELAY_API_DOCS=true`). Configuration, OIDC and MCP OAuth: [docs/setup.md](docs/setup.md).
 
 ## Sample vault
 

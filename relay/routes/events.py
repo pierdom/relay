@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 
 from fastapi import APIRouter, Depends, Query, Request
 from sse_starlette.sse import EventSourceResponse
@@ -100,9 +101,18 @@ async def stream_events(
                         yield frame
 
             # Live subscription
+            checked_at = time.monotonic()
             while True:
                 if await request.is_disconnected():
                     break
+                # Auth ran once, when the stream opened: re-check it on a clock,
+                # not only on the keepalive timeout — a vault with a write every
+                # few seconds never times out, so a revoked key kept streaming.
+                if time.monotonic() - checked_at >= _KEEPALIVE_SECONDS:
+                    if not still_authenticated(request):
+                        logger.info("SSE client's credentials are no longer valid — closing")
+                        break
+                    checked_at = time.monotonic()
                 try:
                     event = await asyncio.wait_for(q.get(), timeout=_KEEPALIVE_SECONDS)
                     if event is OVERFLOW:
@@ -123,11 +133,10 @@ async def stream_events(
                         post = PostResponse(**event["data"])
                         yield {"event": "post", "data": post.model_dump_json(), **frame_id}
                 except TimeoutError:
-                    # Auth ran once, when the stream opened: re-check it here so a
-                    # revoked/rotated key or an expired session stops receiving.
                     if not still_authenticated(request):
                         logger.info("SSE client's credentials are no longer valid — closing")
                         break
+                    checked_at = time.monotonic()
                     yield {"event": "keepalive", "data": ""}
         finally:
             unsubscribe(q, tag)

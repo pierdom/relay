@@ -7,7 +7,20 @@ from pathlib import Path
 
 import aiosqlite
 
-from .. import changes, database, embedding, events, folders, history, links, metrics, sections, vault, vectors
+from .. import (
+    changes,
+    database,
+    embedding,
+    events,
+    folders,
+    frontmatter,
+    history,
+    links,
+    metrics,
+    sections,
+    vault,
+    vectors,
+)
 from ..config import settings
 from ..errors import (
     ConcurrentModification,
@@ -590,6 +603,17 @@ async def update_post(
 
         fields = body.model_fields_set
         title: str = body.title if "title" in fields and body.title is not None else row["title"]
+        # A rename rewrites `[[old title]]` in *other* posts, so each of them must
+        # be within the caller's scope too — else a tag-restricted key could write
+        # its new title (any text) into the master document or any post it can't
+        # edit directly. Checked before anything is written; refusing beats
+        # skipping, which would leave those links broken.
+        relink_ids: list[int] = []
+        if frontmatter.sanitize_title(title) != row["title"]:
+            for r in await _inbound_link_rows(db, post_id=post_id, title=row["title"]):
+                if r["id"] != post_id:
+                    _require_write_scope(actor, tags_from_sentinel(r["tags"]))
+                relink_ids.append(r["id"])
         content: str = body.content if "content" in fields and body.content is not None else row["content"]
         tags = body.tags if "tags" in fields else tags_from_sentinel(row["tags"])
         source = body.source if "source" in fields else row["source"]
@@ -625,8 +649,10 @@ async def update_post(
             updated_by=updated_by,
         )
         relinked: list[int] = []
-        if new_path.stem != row["title"]:
-            relinked = await _rewrite_inbound_wikilinks(db, old_title=row["title"], new_title=new_path.stem)
+        if new_path.stem != row["title"] and relink_ids:
+            relinked = await _rewrite_inbound_wikilinks(
+                db, ids=relink_ids, old_title=row["title"], new_title=new_path.stem
+            )
         if move_to:
             await _relocate_note_attachments(db, content, old_folder, move_to, post_id)
         await db.commit()
@@ -754,17 +780,33 @@ async def _relocate_note_attachments(
             vault.move_attachment(from_folder, to_folder, name)
 
 
+async def _inbound_link_rows(db: aiosqlite.Connection, *, post_id: int, title: str) -> list[aiosqlite.Row]:
+    """Posts holding a ``[[title]]`` that resolves to ``post_id`` — what renaming
+    it away from ``title`` would rewrite. Empty when ``title`` resolves to another
+    post (a shared title, see ``links.title_index``): those links aren't ours.
+    Call before the rename is indexed."""
+    async with db.execute("SELECT id, title FROM posts") as cur:
+        if links.title_index(await cur.fetchall()).get(links.norm_title(title)) != post_id:
+            return []
+    async with db.execute("SELECT * FROM posts WHERE content LIKE '%[[%'") as cur:
+        rows = await cur.fetchall()
+    return [r for r in rows if links.rewrite_wikilink_targets(r["content"], title, title + "\0")[1]]
+
+
 async def _rewrite_inbound_wikilinks(
-    db: aiosqlite.Connection, *, old_title: str, new_title: str
+    db: aiosqlite.Connection, *, ids: list[int], old_title: str, new_title: str
 ) -> list[int]:
-    """Point every ``[[old_title]]`` across the vault at ``new_title`` (rename).
+    """Point ``[[old_title]]`` in posts ``ids`` (from ``_inbound_link_rows``,
+    scope-checked by the caller) at ``new_title`` (rename).
 
     Mirrors Obsidian's rename behaviour. ``#NNN`` id-refs need no rewrite — the id
     is stable. Runs inside the caller's ``write_lock``; commit is the caller's.
+    Rows are re-read here, so the renamed post's own fresh content is used.
     Returns the ids of the posts it rewrote.
     """
     rewritten: list[int] = []
-    async with db.execute("SELECT * FROM posts WHERE content LIKE '%[[%'") as cur:
+    marks = ",".join("?" * len(ids))
+    async with db.execute(f"SELECT * FROM posts WHERE id IN ({marks})", ids) as cur:  # noqa: S608 — placeholders only
         rows = await cur.fetchall()
     for row in rows:
         new_content, changed = links.rewrite_wikilink_targets(row["content"], old_title, new_title)
@@ -803,7 +845,7 @@ async def _link_graph(db: aiosqlite.Connection) -> tuple[list[aiosqlite.Row], di
     """Every post plus the title→id and id sets ``links.target_ids`` resolves against."""
     async with db.execute("SELECT id, title, content FROM posts ORDER BY id") as cur:
         rows = list(await cur.fetchall())
-    return rows, {links.norm_title(r["title"]): r["id"] for r in rows}, {r["id"] for r in rows}
+    return rows, links.title_index(rows), {r["id"] for r in rows}
 
 
 def _could_link_to(content: str, idref: str, title: str | None) -> bool:
@@ -875,12 +917,15 @@ async def get_related(db: aiosqlite.Connection, post_id: int) -> RelatedPostsRes
 async def delete_post(db: aiosqlite.Connection, post_id: int, *, actor: Actor | None = None) -> None:
     if post_id == 0:
         raise ProtectedPost
-    row = await _fetch(db, post_id)
-    if row is None:
-        raise PostNotFound(f"Post #{post_id} not found")
-    _require_write_scope(actor, tags_from_sentinel(row["tags"]))
-    folder = folders.folder_of(row["path"], default=folders.INBOX)
     async with vault.write_lock:
+        # Read and scope-checked under the lock, like update_post: a row read
+        # before it could be stale (re-tagged out of scope, or renamed so its
+        # old path is gone) by the time the delete runs.
+        row = await _fetch(db, post_id)
+        if row is None:
+            raise PostNotFound(f"Post #{post_id} not found")
+        _require_write_scope(actor, tags_from_sentinel(row["tags"]))
+        folder = folders.folder_of(row["path"], default=folders.INBOX)
         vault.delete_file(vault.abspath(row["path"]))
         await vault.index_delete(db, post_id)
         await db.commit()
