@@ -44,8 +44,10 @@ jobs:
       # months. Advisories appear for reasons unrelated to our commits, so this is
       # `continue-on-error`: a new advisory should show up as a loud annotation on
       # the next push, not block an unrelated PR on someone else's disclosure.
+      # That annotation went unread (~90 advisories piled up by 2026-12), so
+      # audit.yml runs the same check weekly and *fails*, which emails the owner.
       - name: Audit dependencies
-        run: uv run pip-audit --progress-spinner off
+        run: uv run python scripts/audit_deps.py
         continue-on-error: true
 
       # The browser smokes (tests/ui) drive the real UI in Chromium. Without this

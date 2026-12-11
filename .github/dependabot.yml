@@ -1,6 +1,10 @@
 version: 2
 updates:
-  - package-ecosystem: pip
+  # `uv`, not `pip`: the pip ecosystem only rewrites pyproject.toml, so its PRs
+  # left uv.lock stale (the Dockerfile's `uv sync --frozen` trusts the lock) and
+  # it never proposed fixes for transitive packages, which is where most
+  # advisories land (pyjwt, joserfc, urllib3 in 2026-12).
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
