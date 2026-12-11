@@ -78,7 +78,10 @@ async def _resolve_revision(db: aiosqlite.Connection, post_id: int, sha: str):
     text = await history.blob(match.sha, match.path) if match is not None else None
     if match is None or text is None:
         raise not_found
-    meta, body = frontmatter.parse(text)
+    try:
+        meta, body = frontmatter.parse(text)
+    except frontmatter.FrontMatterError:
+        raise not_found from None  # a revision relay can't read is not one it can serve or restore
     # Titles are filenames, so a path can be reused by a different post; the id in
     # the file is the only thing that actually proves ownership.
     if meta.get("id") != post_id:

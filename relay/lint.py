@@ -135,7 +135,10 @@ class _LinkIndex:
         one referencing post can point at the same deleted one."""
         if d.post_id not in self._ephemeral:
             text = await history.blob(d.sha, d.path)
-            tags = frontmatter.parse(text)[0]["tags"] if text is not None else []
+            try:
+                tags = frontmatter.parse(text)[0]["tags"] if text is not None else []
+            except frontmatter.FrontMatterError:
+                tags = []
             self._ephemeral[d.post_id] = folders.is_disposable(tags)
         return self._ephemeral[d.post_id]
 

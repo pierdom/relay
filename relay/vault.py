@@ -595,7 +595,7 @@ def _ensure_master_file() -> None:
     for path in _iter_notes():
         try:
             meta, _ = read_file(path)
-        except (OSError, UnicodeDecodeError):
+        except (OSError, ValueError):  # ValueError: undecodable, or FrontMatterError
             continue
         if meta.get("id") == MASTER_ID:
             return
@@ -640,7 +640,7 @@ async def rebuild_index(db: aiosqlite.Connection) -> int:
     for path in files:
         try:
             meta, body = read_file(path)
-        except (OSError, UnicodeDecodeError) as exc:
+        except (OSError, ValueError) as exc:  # ValueError: undecodable, or FrontMatterError
             logger.warning("Skipping unreadable note %s: %s", path.name, exc)
             continue
         pid = meta.get("id")

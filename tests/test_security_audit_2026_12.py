@@ -112,3 +112,94 @@ async def test_scoped_key_cannot_delete_a_file_outside_assets(db):
     with pytest.raises(ScopeDenied):
         await service.delete_attachment(db, "Homelab/statements/tax.pdf", actor=BOT)
     assert (statements / "tax.pdf").exists()
+
+
+# ── F-1 / F-10: vault content must never make git run a program or stop ──────
+
+
+@pytest_asyncio.fixture
+async def git_history(monkeypatch):
+    import shutil
+
+    from relay import history
+    from relay.config import settings
+
+    if shutil.which("git") is None:
+        pytest.skip("git not installed")
+    monkeypatch.setattr(settings, "history_enabled", True)  # conftest turns it off
+    monkeypatch.setattr(history, "_available", None)
+    vault.vault_dir().mkdir(parents=True, exist_ok=True)
+    await history.init()
+    return history
+
+
+async def test_nested_repo_config_cannot_run_a_program(git_history, tmp_path):
+    import subprocess
+
+    marker = tmp_path / "pwned"
+    hook = tmp_path / "hook.sh"
+    hook.write_text(f"#!/bin/sh\ntouch {marker}\n")
+    hook.chmod(0o755)
+    proj = vault.vault_dir() / "Proj"
+    proj.mkdir()
+    subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    (proj / "a.txt").write_text("a")
+    subprocess.run(["git", "-C", str(proj), "add", "a.txt"], check=True)
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(proj), *ident, "commit", "-qm", "init"], check=True)  # a gitlink needs a HEAD
+    subprocess.run(["git", "-C", str(proj), "config", "core.fsmonitor", str(hook)], check=True)
+    for i in range(3):
+        (proj / "a.txt").write_text(f"dirty {i}")
+        (vault.vault_dir() / f"n{i}.md").write_text("x")
+        await git_history.commit(f"write {i}")
+    assert not marker.exists()
+
+
+async def test_vault_gitattributes_cannot_stop_history(git_history):
+    (vault.vault_dir() / ".gitattributes").write_text("* working-tree-encoding=UTF-16\n")
+    (vault.vault_dir() / "Note.md").write_text("hello\n")
+    assert await git_history.commit("after attributes") is True
+
+
+# ── F-2 / F-9: an attachment can't become a post or collide with temp files ──
+
+
+@pytest.mark.parametrize("name", ["Smuggled.md", "x.MD", "upload.tmp"])
+def test_attachment_names_never_keep_reserved_suffixes(name):
+    from relay import frontmatter
+
+    assert frontmatter.sanitize_attachment_name(name) == name + ".txt"
+
+
+# ── F-3: hostile front-matter is skipped, never fatal ────────────────────────
+
+
+BAD_FRONT_MATTER = [
+    "---\ntags: [unclosed\n---\nbody\n",
+    "---\nid: .inf\ntags: 5\n---\nbody\n",
+    "---\nx: &a [*a]\n---\nbody\n",
+    "---\n" + "".join(f"l{i}: &l{i} [{', '.join([f'*l{i-1}'] * 10) if i else 'x'}]\n" for i in range(9)) + "---\nb\n",
+]
+
+
+@pytest.mark.parametrize("text", BAD_FRONT_MATTER)
+async def test_bad_front_matter_never_stops_startup(text):
+    from relay import frontmatter
+
+    vault.vault_dir().mkdir(parents=True, exist_ok=True)
+    (vault.vault_dir() / "Bad.md").write_text(text)
+    (vault.vault_dir() / "Good.md").write_text("---\nid: 5\n---\nfine\n")
+    try:
+        frontmatter.parse(text)
+    except frontmatter.FrontMatterError:
+        pass
+    await init_db()  # must not raise
+    async with database.connect() as conn:
+        assert (await service.get_post(conn, 5)).content.strip() == "fine"
+
+
+def test_front_matter_tags_cannot_smuggle_sentinel_commas():
+    from relay import frontmatter
+
+    meta, _ = frontmatter.parse("---\ntags: ['a,b', 5]\n---\nx\n")
+    assert meta["tags"] == ["ab", "5"]

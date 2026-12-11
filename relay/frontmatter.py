@@ -67,24 +67,54 @@ def _json_safe(value: object) -> object:
     return value
 
 
+class FrontMatterError(ValueError):
+    """A note's front-matter can't be used. Callers that walk the vault skip the
+    file with a warning: one typo in Obsidian — or one hostile file — must never
+    stop relay from starting or abort a watcher batch."""
+
+
+# Front-matter is a handful of properties. Anything near this size is not one.
+_MAX_FRONT_MATTER = 64 * 1024
+
+
+class _NoAliasLoader(yaml.SafeLoader):
+    """SafeLoader without anchors/aliases: nested aliases expand exponentially
+    (a few hundred bytes became 58 MB of index JSON at seven levels) and a
+    self-referencing one recursed forever. Properties never need them."""
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.AliasEvent):
+            raise FrontMatterError("YAML aliases are not supported in front-matter")
+        return super().compose_node(parent, index)
+
+
 def parse(text: str) -> tuple[dict, str]:
-    """Split a file's text into (metadata, body). No front-matter → ({}, text)."""
+    """Split a file's text into (metadata, body). No front-matter → ({}, text).
+    Raises ``FrontMatterError`` for front-matter that can't be read."""
     m = _FM_RE.match(text)
     if not m:
         return {}, text
-    raw = yaml.safe_load(m.group(1)) or {}
+    if len(m.group(1)) > _MAX_FRONT_MATTER:
+        raise FrontMatterError("front-matter is too large")
+    try:
+        raw = yaml.load(m.group(1), Loader=_NoAliasLoader) or {}  # noqa: S506 — a SafeLoader subclass
+    except (yaml.YAMLError, RecursionError) as exc:
+        raise FrontMatterError(f"unreadable front-matter: {exc}") from exc
     if not isinstance(raw, dict):
         return {}, text
     meta: dict = {}
     if raw.get("id") is not None:
         try:
             meta["id"] = int(raw["id"])
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             pass
     tags = raw.get("tags") or []
     if isinstance(tags, str):
         tags = [t.strip() for t in tags.split(",") if t.strip()]
-    meta["tags"] = [str(t) for t in tags]
+    elif not isinstance(tags, list):
+        tags = [tags]
+    # A comma would split one tag into two in the index's `,a,b,` sentinel form.
+    meta["tags"] = [t for t in (str(t).replace(",", "").strip() for t in tags if not isinstance(t, (dict, list))) if t]
     meta["source"] = raw.get("source")
     for f in _DATETIME_FIELDS:
         meta[f] = _to_iso(raw.get(f))
@@ -94,7 +124,10 @@ def parse(text: str) -> tuple[dict, str]:
     # `cssclasses`, or a custom key) isn't a relay-owned field, but a human or
     # Obsidian put it there — round-tripped verbatim by `serialize` rather than
     # silently dropped on the next relay-initiated write.
-    meta["properties"] = {k: _json_safe(v) for k, v in raw.items() if k not in _FIELD_ORDER}
+    try:
+        meta["properties"] = {str(k): _json_safe(v) for k, v in raw.items() if k not in _FIELD_ORDER}
+    except RecursionError as exc:
+        raise FrontMatterError("front-matter is nested too deeply") from exc
     return meta, m.group(2)
 
 
@@ -149,7 +182,14 @@ def sanitize_attachment_name(name: str) -> str:
             base = _clip(stem, _MAX_STEM - room, _MAX_STEM_BYTES - len(ext.encode("utf-8")) - 1) + dot + ext
         else:
             base = _clip(base, _MAX_STEM)
-    return base or "attachment"
+    base = base or "attachment"
+    # `.md` would be indexed as a post (any front-matter it carries — id, tags,
+    # updated_by — taken at face value, and the attachment API can't delete it),
+    # and `.tmp` is relay's own write-artifact suffix (hidden from listings, and
+    # unique-naming never sees one, so a second upload overwrote the first).
+    if base.lower().endswith((".md", ".tmp")):
+        base += ".txt"
+    return base
 
 
 def unique_path(vault_dir: Path, stem: str, *, exclude: Path | None = None) -> Path:
