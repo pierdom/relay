@@ -220,6 +220,18 @@ class UploadSlot:
     path: Path
     expires_at: float
     ready: bool = False
+    owner: str | None = None  # the actor that minted it; only it may fill or claim it
+
+
+class TooManyUploadSlots(Exception):
+    """A key (or everyone together) already holds the maximum of open slots."""
+
+
+# Each open slot can hold attachment_max_bytes on disk until it expires, so the
+# count is what bounds the staging dir: a key minting slots in a loop otherwise
+# had no limit at all.
+MAX_SLOTS_PER_OWNER = 16
+MAX_SLOTS = 64
 
 
 class UploadRegistry:
@@ -263,13 +275,18 @@ class UploadRegistry:
             except OSError:
                 pass
 
-    def create_slot(self) -> UploadSlot:
+    def create_slot(self, owner: str | None = None) -> UploadSlot:
         self.purge_expired()
+        if len(self._slots) >= MAX_SLOTS or (
+            sum(1 for s in self._slots.values() if s.owner == owner) >= MAX_SLOTS_PER_OWNER
+        ):
+            raise TooManyUploadSlots
         upload_id = secrets.token_urlsafe(24)
         slot = UploadSlot(
             id=upload_id,
             path=self._dir() / upload_id,
             expires_at=time.time() + settings.attachment_upload_ttl_seconds,
+            owner=owner,
         )
         self._slots[upload_id] = slot
         return slot
@@ -283,22 +300,28 @@ class UploadRegistry:
             return None
         return slot
 
-    def stage_path(self, upload_id: str) -> UploadSlot | None:
-        """The live slot for a PUT, or ``None`` if unknown/expired."""
-        return self._live_slot(upload_id)
+    def stage_path(self, upload_id: str, owner: str | None = None) -> UploadSlot | None:
+        """The live slot for a PUT, or ``None`` if unknown/expired, another key's,
+        or already filled (a slot takes one PUT: no swapping the bytes between
+        the uploader's PUT and its claim)."""
+        slot = self._live_slot(upload_id)
+        if slot is None or slot.ready or slot.owner != owner:
+            return None
+        return slot
 
     def mark_received(self, upload_id: str) -> None:
         slot = self._slots.get(upload_id)
         if slot is not None:
             slot.ready = True
 
-    def claim_slot(self, upload_id: str) -> bytes | None:
+    def claim_slot(self, upload_id: str, owner: str | None = None) -> bytes | None:
         """Read a ready slot's staged bytes and consume it (single-use).
 
-        Returns ``None`` when the id is unknown/expired or nothing was PUT yet.
+        Returns ``None`` when the id is unknown/expired, another key's, or
+        nothing was PUT yet.
         """
         slot = self._live_slot(upload_id)
-        if slot is None or not slot.ready:
+        if slot is None or not slot.ready or slot.owner != owner:
             return None
         try:
             data = slot.path.read_bytes()
@@ -312,14 +335,14 @@ class UploadRegistry:
 registry = UploadRegistry()
 
 
-async def stage_upload(upload_id: str, stream, *, max_bytes: int) -> int:
+async def stage_upload(upload_id: str, stream, *, max_bytes: int, owner: str | None = None) -> int:
     """Stream a PUT body to the slot's staging file, enforcing ``max_bytes``.
 
     ``stream`` is an async byte iterator (Starlette ``request.stream()``). Returns
     the byte count. Raises ``FetchError`` on overflow (staging file cleaned up) or
     ``KeyError`` when the slot is unknown/expired.
     """
-    slot = registry.stage_path(upload_id)
+    slot = registry.stage_path(upload_id, owner)
     if slot is None:
         raise KeyError(upload_id)
     total = 0

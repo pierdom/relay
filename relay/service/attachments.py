@@ -10,7 +10,14 @@ import aiosqlite
 
 from .. import folders, history, ingest, vault
 from ..config import settings
-from ..errors import AttachmentError, AttachmentSourceError, InvalidFolder, PostNotFound, ScopeDenied
+from ..errors import (
+    AttachmentError,
+    AttachmentSourceError,
+    InvalidFolder,
+    PostNotFound,
+    ScopeDenied,
+    UploadSlotsExhausted,
+)
 from ..identity import Actor
 from ..models import (
     AttachmentDeleteResponse,
@@ -92,6 +99,7 @@ async def _resolve_attachment_bytes(
     data: str | None,
     source_url: str | None,
     upload_id: str | None,
+    owner: str | None = None,
 ) -> tuple[bytes, str]:
     """Turn whichever transport the caller used into ``(raw_bytes, filename)``.
 
@@ -112,7 +120,7 @@ async def _resolve_attachment_bytes(
             raise AttachmentSourceError(str(exc)) from exc
         name = filename or derived
     elif upload_id is not None:
-        claimed = ingest.registry.claim_slot(upload_id)
+        claimed = ingest.registry.claim_slot(upload_id, owner)
         if claimed is None:
             raise AttachmentSourceError(
                 f"upload slot '{upload_id}' is unknown, expired, or has no bytes yet"
@@ -156,7 +164,8 @@ async def ingest_attachment(
     """
     row, target_folder = await _attachment_target(db, post_id=post_id, folder=folder, tags=tags, actor=actor)
     raw, name = await _resolve_attachment_bytes(
-        filename=filename, data=data, source_url=source_url, upload_id=upload_id
+        filename=filename, data=data, source_url=source_url, upload_id=upload_id,
+        owner=actor.name if actor else None,
     )
     if len(raw) > settings.attachment_max_bytes:
         raise AttachmentError(f"attachment exceeds the {settings.attachment_max_mb} MB limit")
@@ -220,11 +229,15 @@ async def _attachment_target(
     return None, folders.folder_for(1, tags) if tags else folders.INBOX
 
 
-def create_upload_slot() -> UploadSlotResponse:
+def create_upload_slot(*, actor: Actor | None = None) -> UploadSlotResponse:
     """Mint a presigned upload slot: the caller PUTs raw bytes to ``upload_url``
     out-of-band, then finalizes with ``ingest_attachment(upload_id=…)``. Keeps the
-    bytes out of the model context entirely."""
-    slot = ingest.registry.create_slot()
+    bytes out of the model context entirely. The slot belongs to ``actor``: only
+    the same key may fill and claim it."""
+    try:
+        slot = ingest.registry.create_slot(actor.name if actor else None)
+    except ingest.TooManyUploadSlots:
+        raise UploadSlotsExhausted from None
     base = settings.relay_base_url.rstrip("/")
     return UploadSlotResponse(
         upload_id=slot.id,

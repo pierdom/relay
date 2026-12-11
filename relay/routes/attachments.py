@@ -60,30 +60,30 @@ async def create_attachment(
     "/attachments/uploads",
     response_model=UploadSlotResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_api_key)],
 )
-async def create_upload_slot() -> UploadSlotResponse:
+async def create_upload_slot(actor: Actor = Depends(require_api_key)) -> UploadSlotResponse:
     """Mint a presigned upload slot. PUT the raw bytes to the returned
     ``upload_url``, then call ``POST /attachments`` with ``upload_id`` to file it.
     Lets real files reach the vault without base64 in the request body."""
-    return service.create_upload_slot()
+    return service.create_upload_slot(actor=actor)
 
 
 @router.put(
     "/attachments/uploads/{upload_id}",
     response_model=UploadStatusResponse,
-    dependencies=[Depends(require_api_key)],
 )
-async def put_upload_bytes(upload_id: str, request: Request) -> UploadStatusResponse:
+async def put_upload_bytes(
+    upload_id: str, request: Request, actor: Actor = Depends(require_api_key)
+) -> UploadStatusResponse:
     """Stream raw bytes into a presigned upload slot (single, capped body)."""
     try:
         size = await ingest.stage_upload(
-            upload_id, request.stream(), max_bytes=settings.attachment_max_bytes
+            upload_id, request.stream(), max_bytes=settings.attachment_max_bytes, owner=actor.name if actor else None
         )
     except KeyError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"upload slot '{upload_id}' is unknown or expired",
+            detail=f"upload slot '{upload_id}' is unknown, expired, already filled, or another key's",
         ) from None
     except ingest.FetchError as exc:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=str(exc)) from exc

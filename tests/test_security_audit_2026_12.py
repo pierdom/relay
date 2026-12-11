@@ -322,3 +322,41 @@ def test_guessable_api_key_refuses_to_start(key, monkeypatch):
     monkeypatch.setattr(settings, "api_key", key)
     with pytest.raises(RuntimeError):
         main._check_secrets()
+
+
+# ── M-5 / Z-5: upload slots belong to the key that minted them ───────────────
+
+
+async def _fill(slot_id, owner, data=b"bytes"):
+    from relay import ingest
+
+    async def stream():
+        yield data
+
+    return await ingest.stage_upload(slot_id, stream(), max_bytes=1024, owner=owner)
+
+
+async def test_upload_slot_is_its_owners_alone():
+    from relay import ingest
+
+    ingest.registry.reset()
+    slot = ingest.registry.create_slot("bot")
+    with pytest.raises(KeyError):
+        await _fill(slot.id, "intruder")
+    await _fill(slot.id, "bot")
+    with pytest.raises(KeyError):
+        await _fill(slot.id, "bot", b"swapped")  # one PUT per slot
+    assert ingest.registry.claim_slot(slot.id, "intruder") is None
+    assert ingest.registry.claim_slot(slot.id, "bot") == b"bytes"
+
+
+def test_upload_slots_are_capped_per_key():
+    from relay import ingest
+
+    ingest.registry.reset()
+    for _ in range(ingest.MAX_SLOTS_PER_OWNER):
+        ingest.registry.create_slot("bot")
+    with pytest.raises(ingest.TooManyUploadSlots):
+        ingest.registry.create_slot("bot")
+    ingest.registry.create_slot("someone-else")
+    ingest.registry.reset()

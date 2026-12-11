@@ -1123,7 +1123,7 @@ async def add_attachment(
     tags={"write"},
 )
 async def create_upload() -> dict:
-    return service.create_upload_slot().model_dump()
+    return service.create_upload_slot(actor=_current_actor()).model_dump()
 
 
 @_tool(

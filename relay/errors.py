@@ -93,6 +93,10 @@ class AttachmentError(ServiceError):
     status, message = 413, "Attachment is empty or too large"
 
 
+class UploadSlotsExhausted(ServiceError):
+    status, message = 429, "Too many open upload slots: fill or let some expire first"
+
+
 class AttachmentSourceError(ServiceError):
     """The attachment's bytes could not be obtained (bad base64, a failed
     source_url fetch, an unknown/expired/unfilled upload slot)."""
