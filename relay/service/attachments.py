@@ -272,12 +272,21 @@ async def delete_attachment(
         async with db.execute("SELECT id, tags, content, path FROM posts") as cur:
             rows = await cur.fetchall()
         referenced_by = [r["id"] for r in rows if fname in referenced_attachment_names(r["content"])]
-        owning_tags: set[str] = set()
+        # Each referencing post on its own, never the union of their tags: a
+        # union lets an untagged (or otherwise out-of-scope) embedder vanish
+        # behind the caller's own post that embeds the same file.
+        if not referenced_by:
+            _require_write_scope(actor, ())  # orphan: nothing to prove ownership against
         for r in rows:
             if r["id"] in referenced_by:
-                owning_tags |= set(tags_from_sentinel(r["tags"]))
-        _require_write_scope(actor, owning_tags)
+                _require_write_scope(actor, tags_from_sentinel(r["tags"]))
         if actor is not None and actor.scope.mode != "full":
+            # Only relay's own layout (`<Folder>/assets/<file>`): a path-form name
+            # resolves anywhere in the vault, and a human's file elsewhere (a PDF
+            # filed under Finance/statements/) is not an attachment to delete.
+            parts = vault.relpath(resolved).split("/")
+            if len(parts) != 3 or parts[1] != "assets":
+                raise ScopeDenied
             # Embedding a file is a write the key may make, so on its own a
             # reference would let a restricted key adopt — then delete — any
             # orphan in the vault. It may delete only from the folder of a post

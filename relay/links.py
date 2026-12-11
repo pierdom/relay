@@ -64,6 +64,21 @@ def norm_title(title: str) -> str:
     return title.strip().lower()
 
 
+def title_index(rows) -> dict[str, int]:
+    """``norm_title → id`` over rows carrying ``id`` and ``title``.
+
+    Titles are unique per folder, not per vault, so two posts can share one. The
+    oldest (lowest id) keeps it: a newer post — any agent can publish one — must
+    never take over ``[[links]]`` that already pointed somewhere else, or a key
+    could redirect the master document's links to a post of its own. The browser
+    (``links.js``) and the TUI resolve the same way.
+    """
+    index: dict[str, int] = {}
+    for row in sorted(rows, key=lambda r: r["id"]):
+        index.setdefault(norm_title(row["title"]), row["id"])
+    return index
+
+
 def extract_links(content: str, title_to_id: dict[str, int], ids: set[int]) -> list[Link]:
     """All wiki + id + embed links in ``content``, each resolved against the
     given maps (embeds are returned unresolved — see ``Link.resolved_id``).

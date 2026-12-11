@@ -512,7 +512,7 @@ class RelayTuiApp(App):
             tags = api.list_tags()
             try:
                 targets = api.link_targets()
-                self._link_index = {t.strip().lower(): i for i, t in targets}
+                self._link_index = {t.strip().lower(): i for i, t in reversed(targets)}  # oldest wins (links.title_index)
                 self._link_titles = dict(targets)
             except Exception:
                 pass

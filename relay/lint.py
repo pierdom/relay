@@ -310,7 +310,7 @@ async def run(db: aiosqlite.Connection) -> LintReport:
 
     ids = {r["id"] for r in rows}
     index = _LinkIndex(
-        title_to_id={links.norm_title(r["title"]): r["id"] for r in rows},
+        title_to_id=links.title_index(rows),
         ids=ids,
         attachment_names={name for name, _folder, _size in vault.list_attachments()},
         high_water_mark=vault.read_id_counter(),
