@@ -203,3 +203,33 @@ def test_front_matter_tags_cannot_smuggle_sentinel_commas():
 
     meta, _ = frontmatter.parse("---\ntags: ['a,b', 5]\n---\nx\n")
     assert meta["tags"] == ["ab", "5"]
+
+
+# ── F-4: hostile bodies parse in linear time ─────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["[[" * 20000, "[[a|" * 10000, "![[" * 20000, "# a" + " " * 40000 + "x", "## a" + " " * 40000 + "x"],
+)
+def test_link_and_heading_scans_are_linear(text):
+    import time
+
+    from relay import chunking, links, sections
+    from relay.service.attachments import referenced_attachment_names
+
+    start = time.monotonic()
+    links.extract_links(text, {}, set())
+    links.rewrite_wikilink_targets(text, "a", "b")
+    referenced_attachment_names(text)
+    sections.parse("t", text)
+    chunking._split_on_headings(text)
+    assert time.monotonic() - start < 1.0
+
+
+def test_heading_text_keeps_its_meaning():
+    from relay import sections
+
+    assert sections._heading_text("Title ##  ") == "Title"
+    assert sections._heading_text("C#") == "C#"
+    assert sections._heading_text("##") == "##"

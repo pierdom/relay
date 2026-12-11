@@ -25,7 +25,8 @@ from ._common import (
     _require_write_scope,
 )
 
-_EMBED_OR_LINK_RE = re.compile(r"!?\[\[([^\]|#]+?)(?:\|[^\]]*)?\]\]")
+# One line, no "[" inside (see links.WIKILINK_RE): otherwise quadratic on "[[[[…".
+_EMBED_OR_LINK_RE = re.compile(r"!?\[\[([^\[\]|#\n]+?)(?:\|[^\[\]\n]*)?\]\]")
 
 
 def referenced_attachment_names(content: str) -> set[str]:

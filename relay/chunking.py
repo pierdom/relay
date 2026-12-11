@@ -14,7 +14,8 @@ from dataclasses import dataclass
 
 from .markdown_scan import FENCE_RE
 
-_HEADING_RE = re.compile(r"^(#{2,3})\s+(.+?)\s*$", re.MULTILINE)
+# Linear (no lazy capture before trailing \\s*) and one line (\\s crossed newlines).
+_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+(\S[^\n]*)$", re.MULTILINE)
 
 _RUNT_WORDS = 50
 _GIANT_WORDS = 400

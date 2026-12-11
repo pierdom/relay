@@ -17,8 +17,20 @@ from .errors import SectionNotFound, SectionNotUnique
 from .markdown_scan import strip_fences
 from .models import plain_heading
 
-# The closing ``#`` run only counts after whitespace, so ``## C#`` keeps its ``#``.
-_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$", re.MULTILINE)
+# Captures the rest of the line greedily; ``_heading_text`` trims it. A lazy
+# capture followed by optional trailing whitespace rescanned that whitespace at
+# every step — a heading followed by 40k spaces took 7.6 s.
+_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(\S[^\n]*)$", re.MULTILINE)
+
+
+def _heading_text(raw: str) -> str:
+    """Trailing whitespace and an optional closing ``#`` run, which only counts
+    after whitespace, so ``## C#`` keeps its ``#``."""
+    text = raw.rstrip(" \t")
+    bare = text.rstrip("#")
+    if bare != text and bare.endswith((" ", "\t")) and bare.strip():
+        text = bare.rstrip(" \t")
+    return text
 _NOT_WORD_RE = re.compile(r"\W+")
 _LISTED_PATHS = 30
 
@@ -44,7 +56,7 @@ def parse(title: str, content: str) -> list[Section]:
     title_key = _NOT_WORD_RE.sub("", title).casefold()
     found: list[tuple[int, str, int]] = []
     for m in _HEADING_RE.finditer(strip_fences(content)):
-        level, heading = len(m.group(1)), plain_heading(m.group(2))
+        level, heading = len(m.group(1)), plain_heading(_heading_text(m.group(2)))
         if level == 1 and _NOT_WORD_RE.sub("", heading).casefold() == title_key:
             continue
         found.append((level, heading, m.start()))

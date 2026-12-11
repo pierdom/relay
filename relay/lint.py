@@ -68,7 +68,9 @@ _MIN_MEANINGFUL_ID_REF = 10
 # header block regardless of what it's actually counting (e.g. a per-domain
 # breakdown mentioned before the real total).
 _POST_COUNT_RE = re.compile(r"[·-]\s*(\d+)\s*post\b", re.IGNORECASE)
-_H1_RE = re.compile(r"^\s*#\s+(.+?)\s*$", re.MULTILINE)
+# Linear and one line: see sections._HEADING_RE. Group 1 keeps trailing spaces;
+# the caller collapses whitespace.
+_H1_RE = re.compile(r"^[ \t]*#[ \t]+(\S[^\n]*)$", re.MULTILINE)
 _WHITESPACE_RE = re.compile(r"\s+")
 
 # Per-post link findings, keyed by (rule, exact matched text) so a target
