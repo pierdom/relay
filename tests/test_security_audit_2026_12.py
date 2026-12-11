@@ -290,7 +290,7 @@ async def test_attachment_write_through_a_symlinked_assets_dir_is_refused(tmp_pa
 # ── F-7: source_url can't reach private networks unless allowed ──────────────
 
 
-@pytest.mark.parametrize("addr", ["172.17.0.1", "10.0.0.1", "192.168.1.110", "100.100.100.100", "fd00::1"])
+@pytest.mark.parametrize("addr", ["172.17.0.1", "10.0.0.1", "192.168.0.10", "100.100.100.100", "fd00::1"])
 def test_private_fetch_targets_are_blocked_by_default(addr, monkeypatch):
     import ipaddress
 

@@ -56,9 +56,10 @@ def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
         return True
     # Private, CGNAT/Tailscale (100.64/10), ULA, benchmarking and the docker
-    # gateway are all non-global. Off by default: on bespin 172.17.0.1 fronts
-    # the proxy's admin UI and the identity provider, and a fetched body is
-    # stored and readable back — a full-read SSRF for any write key.
+    # gateway are all non-global. Off by default: the docker gateway typically
+    # fronts other services on the host (a proxy's admin UI, an identity
+    # provider), and a fetched body is stored and readable back — a full-read
+    # SSRF for any write key.
     return not settings.fetch_allow_private and not ip.is_global
 
 
