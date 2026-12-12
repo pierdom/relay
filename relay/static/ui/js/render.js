@@ -5,6 +5,7 @@
  * `marked` and `DOMPurify` are globals from vendored classic scripts in <head>.
  */
 
+import { ICON_IMAGE } from './icons.js';
 import { idForTitle, postExists } from './links.js';
 import { CODE_SPAN_RE, escHtml } from './util.js';
 
@@ -34,7 +35,44 @@ DOMPurify.addHook('afterSanitizeAttributes', node => {
     node.setAttribute('rel', 'noopener noreferrer');
   }
 });
-export const renderBody = (md) => DOMPurify.sanitize(marked.parse(preprocessLinks(md)), SANITIZE_OPTS);
+export const renderBody = (md) => deferRemoteImages(DOMPurify.sanitize(marked.parse(preprocessLinks(md)), SANITIZE_OPTS));
+
+/* An image from another origin would be fetched the moment a card paints,
+   telling that host when, and from which IP, the owner reads relay: a post
+   can carry a tracking pixel. So a remote image becomes a link that opens it
+   in a new tab, on purpose, and the UI's CSP allows images from this origin
+   only (`main.ui_csp`), which also covers anything this pass could miss
+   (srcset, <picture>, SVG). The pass runs on a <template>, whose content is
+   inert: an <img> parsed there never loads. Attachments (`/attachments/…`),
+   data: and blob: images are local and stay as they are. */
+function deferRemoteImages(html) {
+  if (!html.includes('<img')) return html;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  tpl.content.querySelectorAll('img').forEach(img => {
+    img.removeAttribute('srcset');
+    let url;
+    try { url = new URL(img.getAttribute('src') || '', location.href); } catch { img.remove(); return; }
+    if (url.origin === location.origin || url.protocol === 'data:' || url.protocol === 'blob:') return;
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') { img.remove(); return; }
+    // Inside a link already (a linked badge), the link stays the way to it.
+    const ph = document.createElement(img.closest('a') ? 'span' : 'a');
+    ph.className = 'remote-img';
+    if (ph.tagName === 'A') {
+      ph.href = url.href;
+      ph.target = '_blank';
+      ph.rel = 'noopener noreferrer';
+    }
+    ph.title = `Remote image, not loaded: ${url.href}`;
+    ph.innerHTML = ICON_IMAGE;
+    const label = document.createElement('span');
+    const alt = (img.getAttribute('alt') || '').trim();
+    label.textContent = alt ? `${alt} · ${url.host}` : `Image from ${url.host}`;
+    ph.appendChild(label);
+    img.replaceWith(ph);
+  });
+  return tpl.innerHTML;
+}
 
 // A titled post's body usually opens with that title as a heading; cards, the
 // modal and link previews all show the title already, so they drop it — only

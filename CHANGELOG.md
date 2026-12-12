@@ -4,6 +4,13 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.37.0] — 2026-12-12
+
+### Security
+- **Remote images no longer load in the browser UI.** An image from another site in a post was fetched as soon as its card appeared, telling that site when, and from which IP, you read relay: any agent with a write key could plant a tracking pixel. A remote image now shows as a small chip naming its host; clicking it opens the image in a new tab. The UI's Content-Security-Policy allows images from relay itself only (`img-src 'self' data: blob:`). Vault attachments (`![[file.png]]`) are unaffected
+
+---
+
 ## [1.36.0] — 2026-12-11
 
 Security audit (2026-12). Several defaults change — read **Changed** before upgrading.

@@ -1588,6 +1588,13 @@ a.post-title { text-decoration: none; }
    the column the text sits in. */
 .post-body img.attachment { max-width: 100%; height: auto; border-radius: 6px; display: block; margin-block: 0.5rem; }
 .pm-body .post-body > img.attachment { margin-inline-start: max(0px, calc((100% - var(--measure)) / 2)); }
+/* A remote image, not loaded (tracking pixels — see render.js deferRemoteImages):
+   a small inline chip naming the host; as a link it opens the image in a new tab. */
+.post-body .remote-img { display: inline-flex; align-items: center; gap: 0.35em; max-width: 100%; padding: 0.1em 0.5em;
+  border: 1px dashed var(--border-hover); border-radius: 4px; color: var(--muted); font-family: var(--font-ui);
+  font-size: 0.85em; text-decoration: none; overflow-wrap: anywhere; }
+.post-body a.remote-img:hover { color: var(--accent); border-color: var(--accent); }
+.post-body .remote-img svg { flex: none; }
 .post-body a.attachment-link { color: var(--accent); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
 /* A drawn paperclip on currentColor (masked SVG), not the 📎 emoji — see icons.js. */
 .post-body a.attachment-link::before {
