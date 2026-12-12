@@ -47,6 +47,7 @@ RELAY_API_KEY_SCOPES=news-agent:write:news+briefing,readonly-dashboard:read
 - **Untagged is denied** — an empty set is trivially a subset of anything.
 - **Attachments use their owning post's tags.** One filed by `folder=` alone (no `post_id` or `tags`) has no owning tag and is denied to any non-full key. A restricted key deletes an attachment only from the folder of a post that embeds it, so embedding a file elsewhere in the vault doesn't make it the key's to delete.
 - **A rename's side effects are not scoped.** Renaming a post rewrites `[[Old Title]]` links in every post that has them, including posts outside the key's tags (their `updated_by` is left alone). The alternative is leaving those links broken.
+- **`keep_last` retention is not scoped.** It keeps a tag's newest N posts whoever wrote them, so a key that may write a retained tag can publish N posts and push older ones out — including posts carrying another tag outside its scope. The sweep's deletions are restorable while history is on, but nothing flags them. Give a tag `keep_last` only if every key that can write it is trusted with all of that tag's posts.
 - **Edit and append check scope before matching content**, so a refusal can't reveal what a post contains.
 - **Full access only:** `rename_tag`, `set_tag_config`, and the embeddings toggle/backfill (`PATCH /embeddings`, `POST /embeddings/backfill`) — none has a single owning tag to check.
 
