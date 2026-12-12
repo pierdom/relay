@@ -1,11 +1,11 @@
 services:
   relay:
     container_name: relay
-    # Pinned to the current minor line so `docker compose pull` rolls forward
-    # within 1.22.x (deliberate, rollback-able) instead of tracking whatever last
-    # hit main via :latest. Pin to an exact :1.22.N to freeze. CI publishes
-    # :X.Y.Z + :X.Y on every vX.Y.Z tag; this line moves with each minor release.
-    image: ghcr.io/pierdom/relay:1.22
+    # Pinned to a minor line so `docker compose pull` rolls forward within it
+    # (deliberate, rollback-able) instead of tracking whatever last hit main via
+    # :latest. Pin to an exact :X.Y.Z to freeze. CI publishes :X.Y.Z + :X.Y on
+    # every vX.Y.Z tag; move this line to the newest minor when you upgrade.
+    image: ghcr.io/pierdom/relay:1.36
     # Run as your host user so files relay writes into the bind-mounted vault
     # (renames, index.db) stay user-owned — good for backup/Syncthing/Obsidian.
     user: "${RELAY_UID:-1000}:${RELAY_GID:-1000}"
@@ -24,7 +24,9 @@ services:
       start_period: 10s
       retries: 3
     # Hardening: the process needs no capabilities, must never gain privileges,
-    # and writes only into the vault volume (plus /tmp for Python's tempfile).
+    # and writes only into the vault volume (index, history, OAuth store, the
+    # embedding model and temp files all live there); /tmp is a tmpfs for stray
+    # library temp files. Keep these four keys in any production compose file.
     read_only: true
     tmpfs:
       - /tmp
