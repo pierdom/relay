@@ -4,6 +4,13 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.38.0] — 2026-12-12
+
+### Changed
+- **OAuth dynamic client registration (`POST /register`) is off by default.** It was the only unauthenticated write in relay, and every registration was stored on the vault volume forever. Claude.ai doesn't use it: it identifies itself with a client ID metadata document, which still works. A client that can only register itself needs `MCP_OAUTH_ALLOW_DCR=true` (then rate-limit `/register` at your proxy, as before)
+
+---
+
 ## [1.37.0] — 2026-12-12
 
 ### Security

@@ -75,7 +75,8 @@ echo "API_KEY=$(openssl rand -hex 32)" >> .env
 | `OIDC_ALLOWED_EMAILS` | `""` | Verified-email allowlist. Both empty = every OIDC login is refused |
 | `MCP_OAUTH_ENABLED` | `false` | OAuth 2.1 + Dynamic Client Registration on `/mcp`; `API_KEY` keeps working |
 | `MCP_REQUIRED_SCOPES` | `relay` | Scope required on `/mcp` |
-| `MCP_ALLOWED_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com,*.mistral.ai` | DCR redirect hosts, https only; blank = any. `*.x` matches subdomains, not the apex — list both if needed |
+| `MCP_ALLOWED_REDIRECT_HOSTS` | `claude.ai,claude.com,chatgpt.com,*.mistral.ai` | OAuth client redirect hosts, https only; blank = any. `*.x` matches subdomains, not the apex — list both if needed |
+| `MCP_OAUTH_ALLOW_DCR` | `false` | Dynamic Client Registration (`POST /register`). Off: clients must use a client ID metadata document (Claude.ai does). Unauthenticated and stored forever when on — rate-limit `/register` at the proxy |
 | `RELAY_PALETTE` | `default` | TUI palette — names in [tui.md](tui.md) |
 | `RELAY_TRANSPARENT` | `0` | TUI: let the terminal background show through |
 
@@ -120,19 +121,19 @@ Required for remote use; any standard OIDC provider works. For self-hosting, [Po
 
 ## OAuth 2.1 for remote MCP clients
 
-Lets Claude.ai, ChatGPT and other remote clients sign in with OAuth + Dynamic Client Registration instead of a pasted key. Needs OIDC first.
+Lets Claude.ai and other remote clients sign in with OAuth instead of a pasted key. Needs OIDC first. Clients identify themselves with a client ID metadata document (a URL they host; Claude.ai does this). Dynamic Client Registration (`POST /register`) is **off** unless `MCP_OAUTH_ALLOW_DCR=true`: it is unauthenticated and every registration is stored forever, so turn it on only for a client that can't connect without it.
 
 1. Add `<RELAY_BASE_URL>/mcp/oauth/callback` to your IdP's redirect URIs.
 2. Set `MCP_OAUTH_ENABLED=true`.
 3. Set `OIDC_ALLOWED_SUBS` — with an empty allowlist no OAuth login succeeds. It is re-checked on every token refresh, so removing a sub ends that session within the access token's lifetime.
-4. Add other clients to `MCP_ALLOWED_REDIRECT_HOSTS` if needed (e.g. `www.perplexity.ai`).
+4. Add other clients to `MCP_ALLOWED_REDIRECT_HOSTS` if needed (e.g. `www.perplexity.ai`). A client that can only register itself (its connector fails with no `registration_endpoint`) also needs `MCP_OAUTH_ALLOW_DCR=true`.
 5. Restart, then in the client's connector dialog give only a name and `<RELAY_BASE_URL>/mcp`.
 
 **Every connection shows a consent screen first** — the client's self-reported name and redirect target, Approve/Deny — so a client can't silently ride an existing IdP session. There is no "remember this app": each attempt asks again.
 
 > Tokens are opaque, hashed at rest, audience-bound to `/mcp`, and single-use for auth codes and refresh tokens. A replayed, already-rotated refresh token is rejected but does not revoke tokens issued after it — an accepted trade-off (relay #313). Lifetimes follow what your IdP issues (fastmcp's `OIDCProxy` owns them); `mcp_server.py` documents the overrides if you ever need to decouple.
 
-**Rate-limit `/register` and `/authorize` at your reverse proxy.** OAuth requires them to be unauthenticated, relay has no limiter of its own, and client registrations never expire: on the reference deployment ~280 registrations/s were accepted at ~5.6 KB each — a disk-fill risk for the volume holding your notes and `history.git`. Clients register about once, so a tight limit is invisible in normal use. The proxy is also the only layer that sees the real client IP. nginx:
+**Rate-limit `/register` and `/authorize` at your reverse proxy.** OAuth requires them to be unauthenticated and relay has no limiter of its own. `/register` only exists with `MCP_OAUTH_ALLOW_DCR=true`, but then client registrations never expire: on the reference deployment ~280 registrations/s were accepted at ~5.6 KB each — a disk-fill risk for the volume holding your notes and `history.git`. Clients register about once, so a tight limit is invisible in normal use. The proxy is also the only layer that sees the real client IP. nginx:
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=relay_oauth:10m rate=10r/m;

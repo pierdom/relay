@@ -274,6 +274,11 @@ class Settings(BaseSettings):
     # (`*.mistral.ai`) matching that domain's subdomains only — not the bare apex,
     # and never a naive substring (see `mcp_redirect_host_wildcards`).
     mcp_allowed_redirect_hosts: str = "claude.ai,claude.com,chatgpt.com,*.mistral.ai"
+    # Dynamic client registration (`POST /register`, RFC 7591). Off by default:
+    # it is unauthenticated and every registration is stored forever. claude.ai
+    # uses a client ID metadata document instead, which needs no registration.
+    # Turn on only for a client that can't connect any other way.
+    mcp_oauth_allow_dcr: bool = False
 
     @property
     def attachment_max_bytes(self) -> int:
