@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 
 from relay import database, links, service, vault
-from relay.config import ApiKeyScope
+from relay.config import ApiKeyScope, settings
 from relay.database import init_db
 from relay.errors import ScopeDenied
 from relay.identity import Actor
@@ -391,3 +391,58 @@ def test_ui_csp_allows_images_from_this_origin_only():
 
     img = ui_csp().split("img-src", 1)[1].split(";", 1)[0].split()
     assert img == ["'self'", "data:", "blob:"]
+
+
+# ── P-6: dynamic client registration is off by default ───────────────────────
+
+
+def _real_oauth_proxy(monkeypatch, tmp_path, *, allow_dcr: bool):
+    """The real `_build_auth()` proxy, with OIDC discovery stubbed (the real
+    constructor fetches the issuer's metadata over the network)."""
+    from fastmcp.server.auth.oidc_proxy import OIDCConfiguration, OIDCProxy
+
+    from relay import mcp_server
+
+    issuer = "https://id.example.com"
+    config = OIDCConfiguration.model_validate({
+        "issuer": issuer,
+        "authorization_endpoint": f"{issuer}/authorize",
+        "token_endpoint": f"{issuer}/api/oidc/token",
+        "jwks_uri": f"{issuer}/.well-known/jwks.json",
+        "response_types_supported": ["code"],
+        "subject_types_supported": ["public"],
+        "id_token_signing_alg_values_supported": ["RS256"],
+    })
+    monkeypatch.setattr(OIDCProxy, "get_oidc_configuration", lambda *a, **k: config)
+    monkeypatch.setattr(type(settings), "mcp_oauth_active", property(lambda _: True))
+    monkeypatch.setattr(settings, "vault_path", str(tmp_path))
+    monkeypatch.setattr(settings, "oidc_issuer", issuer)
+    monkeypatch.setattr(settings, "oidc_client_id", "relay")
+    monkeypatch.setattr(settings, "oidc_client_secret", "a-high-entropy-secret")
+    monkeypatch.setattr(settings, "relay_base_url", "https://relay.example.com")
+    monkeypatch.setattr(settings, "mcp_oauth_allow_dcr", allow_dcr)
+    return mcp_server._build_auth()
+
+
+@pytest.mark.parametrize("allow_dcr", [False, True])
+def test_dynamic_client_registration_is_off_unless_allowed(monkeypatch, tmp_path, allow_dcr):
+    """`/register` is unauthenticated and every registration is stored forever;
+    claude.ai uses a client ID metadata document instead (2026-12 audit, P-6)."""
+    from starlette.applications import Starlette
+    from starlette.testclient import TestClient
+
+    auth = _real_oauth_proxy(monkeypatch, tmp_path, allow_dcr=allow_dcr)
+    app = Starlette(routes=auth.get_routes(mcp_path="/mcp"))
+    with TestClient(app) as c:
+        meta = c.get("/.well-known/oauth-authorization-server").json()
+        reg = c.post("/register", json={"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]})
+
+    assert ("registration_endpoint" in meta) is allow_dcr
+    # CIMD stays on either way, and so does relay's scope.
+    assert meta.get("client_id_metadata_document_supported") is True
+    assert meta["scopes_supported"] == settings.mcp_scopes
+    if allow_dcr:
+        assert reg.status_code == 201
+    else:
+        assert reg.status_code in (404, 405)
+        assert not list((tmp_path / ".relay" / "mcp_oauth").glob("*clients*/*.json"))

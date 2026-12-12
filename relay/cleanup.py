@@ -258,7 +258,8 @@ async def cleanup_loop() -> None:
         # store. Records with no `expires_at` at all — DCR client registrations,
         # which fastmcp deliberately stores without a TTL — are skipped by the same
         # rule, so a live connector can never be swept out from under itself. Those
-        # remain unbounded; rate-limit /register at the proxy (docs/setup.md).
+        # only exist with `MCP_OAUTH_ALLOW_DCR` on (registration is off by
+        # default); then rate-limit /register at the proxy (docs/setup.md).
         if settings.mcp_oauth_active:
             try:
                 dropped = _sweep_expired_oauth_records()

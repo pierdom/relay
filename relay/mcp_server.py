@@ -14,6 +14,7 @@ import json
 import logging
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Any
 
 import httpx
 from fastmcp import FastMCP
@@ -134,6 +135,23 @@ class _RelayOIDCProxy(OIDCProxy):
     doesn't expose a way to thread a per-transaction nonce through to this hook;
     `iss`/`aud`/`exp` are the essential claims for authenticity of a token
     obtained via a fresh, PKCE-bound, server-to-server code exchange."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Dynamic client registration (`POST /register`) is off unless
+        `MCP_OAUTH_ALLOW_DCR` turns it on.
+
+        `OAuthProxy` hardcodes it on, and it is the only unauthenticated write in
+        relay: each registration is a file on the vault volume that never
+        expires. claude.ai doesn't use it; it identifies itself with a client ID
+        metadata document (CIMD, a URL it hosts), which stays enabled. Production
+        stored zero DCR clients between September and December 2026 with the
+        connector in daily use. Only `enabled` flips: the same options object
+        still carries `valid_scopes`, which the metadata's `scopes_supported` and
+        scope checks read. With it off, the SDK neither mounts `/register` nor
+        advertises `registration_endpoint`."""
+        super().__init__(*args, **kwargs)
+        if not settings.mcp_oauth_allow_dcr and self.client_registration_options is not None:
+            self.client_registration_options.enabled = False
 
     def _get_verification_token(self, upstream_token_set: UpstreamTokenSet) -> str | None:
         """Align the upstream token set's expiry with the id_token's own `exp`.
