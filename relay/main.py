@@ -322,7 +322,9 @@ def ui_csp() -> str:
     are vendored, not CDN-loaded — plus the one inline theme-bootstrap script in
     index.html, allowed by hash so 'unsafe-inline' never appears in script-src.
     Styles need 'unsafe-inline' for the `style=` attributes the SPA renders;
-    images may come from any https origin because posts embed external pictures.
+    images come from this origin only (plus data:/blob:): a post's remote image
+    would be a tracking pixel, so `render.js` turns it into a link instead and
+    this backstops whatever that pass misses.
     `frame-ancestors 'none'` doubles as X-Frame-Options.
     """
     html = _UI_PATH.read_text(encoding="utf-8")
@@ -335,7 +337,7 @@ def ui_csp() -> str:
         f"script-src 'self' {hashes}; "
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         "font-src 'self' https://fonts.gstatic.com; "
-        "img-src 'self' data: blob: https:; "
+        "img-src 'self' data: blob:; "
         "media-src 'self'; connect-src 'self'; object-src 'none'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )

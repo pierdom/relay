@@ -381,3 +381,13 @@ def test_bridge_path_refuses_hidden_and_outside_files(tmp_path, monkeypatch):
     assert bridge._allowed_local_path(str(root / "report.pdf")) == (root / "report.pdf").resolve()
     for bad in (root / ".ssh" / "id_ed25519", root / ".env", root / "link.pdf", outside):
         assert bridge._allowed_local_path(str(bad)) is None
+
+
+# ── P-5: remote images are tracking pixels ────────────────────────────────────
+
+
+def test_ui_csp_allows_images_from_this_origin_only():
+    from relay.main import ui_csp
+
+    img = ui_csp().split("img-src", 1)[1].split(";", 1)[0].split()
+    assert img == ["'self'", "data:", "blob:"]
