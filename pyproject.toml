@@ -23,7 +23,7 @@ dependencies = [
     "httpx2>=2.16.0",
     "httpcore>=1.0.9",
     "anyio>=4.16.0",
-    "fastmcp>=4.1.4",
+    "fastmcp>=4.2.7",
     "py-key-value-aio[filetree,wrappers-encryption]>=0.4.6",
 ]
 
