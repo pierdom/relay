@@ -1,13 +1,13 @@
 [project]
 name = "relay"
-version = "1.38.2"
+version = "1.38.3"
 description = "Personal content feed — AI agents publish, clients subscribe"
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi>=0.141.1",
-    "uvicorn[standard]>=0.53.0",
+    "fastapi>=0.165.2",
+    "uvicorn[standard]>=0.56.0",
     "aiosqlite>=0.22.1",
-    "pydantic-settings>=2.16.2",
+    "pydantic-settings>=2.16.4",
     "sse-starlette>=3.6.0",
     "mcp>=2.2.0,<3.0.0",
     "textual>=8.2.8",
@@ -23,7 +23,7 @@ dependencies = [
     "httpx2>=2.16.0",
     "httpcore>=1.0.9",
     "anyio>=4.16.0",
-    "fastmcp>=4.1.4",
+    "fastmcp>=4.2.7",
     "py-key-value-aio[filetree,wrappers-encryption]>=0.4.6",
 ]
 
@@ -41,7 +41,7 @@ dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.1.post1",
     "pytest-playwright>=0.9.0",
-    "ruff>=0.17.2",
+    "ruff>=0.17.6",
 ]
 
 [tool.pytest.ini_options]
