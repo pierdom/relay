@@ -69,7 +69,7 @@ Non-`.md` files live in `<Folder>/assets/`, embedded as `![[file.png]]`; names a
 - **`vault.resolve_attachment` is the security boundary for serving *and* deleting**: it never resolves a `.md` file, a dotfile, or anything under a dot-directory (a path-form `DELETE /attachments/Folder/Note.md` once unlinked posts around every post-level check).
 - **Serving is an inline allowlist by resolved MIME** (`routes/attachments._renders_inline`); everything else downloads (`Content-Disposition: attachment`) so an upload can never run script in the UI's origin. Never go back to a suffix list.
 - A caller-supplied `folder` must pass `folders.is_valid_name`. Exactly one byte transport per upload; REST bodies are capped by `body_limit` (inline base64 `POST /attachments` gets the attachment cap). `source_url` fetches are SSRF-guarded at connect time (`ingest._GuardedNetworkBackend`) and happen only **after** the scope check. Upload slots are in-memory — **single-worker assumption** — owned by the key that minted them (one PUT, 16 open per key). `source_url` refuses non-global addresses unless `RELAY_FETCH_ALLOW_PRIVATE`. A restricted key deletes an attachment only if every embedder is in scope and the file is a `<Folder>/assets/` file.
-- Deleting a post removes only the attachments it embedded that no other post references.
+- Deleting a post removes only the attachments it embedded that no other post references. No provenance is kept, so a restricted key can get a human's not-yet-embedded file in its own folder deleted (embed it, then delete or expire its post) — accepted and documented (docs/auth.md), restorable from history.
 
 ## History and the changelog
 
