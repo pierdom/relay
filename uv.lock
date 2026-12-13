@@ -1821,7 +1821,7 @@ wheels = [
 
 [[package]]
 name = "relay"
-version = "1.38.3"
+version = "1.38.4"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },

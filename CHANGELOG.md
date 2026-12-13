@@ -4,6 +4,21 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.38.4] — 2026-12-13
+
+### Fixed
+Found in a review of the web UI (every view, desktop, tablet and phone, dark and light):
+- **A grid card with an image ends its text on a whole line.** The image took room the preview still counted on, so the last line was cut in half. Such a card now previews three lines (two when the note opens on a heading)
+- **The login logo is visible on light themes.** It always used the dark-theme file and was nearly invisible on Relay Light
+- **The quick switcher (Ctrl-K) cuts a long title with "…"** and keeps its `#id` in view. The `[[` link completion gets the same fix
+- **Short table values stay on one line.** "64 GB" or "Debian 13" no longer wrap beside a wide prose column
+- **Tags sit under the title in list view too**, as in grid view, the three-column view and the opened post, instead of at the card's far right edge
+- **The opened master document's badge is the size of its words**, not a banner as wide as the column
+- **The Files tab's first row says "all"**, as on Tags and Tree, not "All files"
+- **The status panel breaks the vault path after a `/`**, never in the middle of a name
+
+---
+
 ## [1.38.3] — 2026-12-13
 
 ### Changed

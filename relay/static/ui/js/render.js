@@ -104,8 +104,11 @@ export function wrapTables(root) {
    ones. A column whose longest cell reads as prose keeps a floor instead, and
    the table scrolls rather than crushing it. Short columns are left tight.
    A table with a prose column reads as prose, so it is set in the reading
-   face (`.prose-table`); a table of short values stays mono, as data. */
+   face (`.prose-table`); a table of short values stays mono, as data.
+   A column of short values ("64 GB", "Debian 13") never wraps: squeezed by a
+   prose column beside it, it broke every cell onto two lines. */
 const PROSE_CHARS = 30;
+const SHORT_CHARS = 12;
 function floorProseColumns(table) {
   const longest = [];
   for (const row of table.rows) {
@@ -117,7 +120,10 @@ function floorProseColumns(table) {
   }
   table.classList.toggle('prose-table', longest.some(n => n >= PROSE_CHARS));
   for (const row of table.rows) {
-    [...row.cells].forEach((cell, i) => { if (longest[i] >= PROSE_CHARS) cell.style.minWidth = '10em'; });
+    [...row.cells].forEach((cell, i) => {
+      if (longest[i] >= PROSE_CHARS) cell.style.minWidth = '10em';
+      else if (longest[i] <= SHORT_CHARS) cell.style.whiteSpace = 'nowrap';
+    });
   }
 }
 

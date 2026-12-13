@@ -79,7 +79,10 @@ function attachCompletion(field, find, suggest) {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === active));
       li.className = 'ac-item';
-      li.textContent = item.label;
+      const label = document.createElement('span');
+      label.className = 'ac-label';
+      label.textContent = item.label;
+      li.appendChild(label);
       if (item.hint) {
         const hint = document.createElement('span');
         hint.className = 'ac-hint';
