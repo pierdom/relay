@@ -4,6 +4,13 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.38.3] — 2026-12-13
+
+### Changed
+- **Dependencies:** fastapi 0.141.1 → 0.168.0, fastmcp 4.1.4 → 4.2.9, uvicorn 0.53.0 → 0.56.0, pydantic-settings 2.16.2 → 2.16.4, ruff 0.17.3 → 0.17.7 (dev). Replaces Dependabot #228–#232. Every fastmcp internal relay's OAuth proxy overrides still exists in 4.2.9, and the tests that pin their behaviour (allowlist on refresh, id-token verification, registration off) pass
+
+---
+
 ## [1.38.2] — 2026-12-13
 
 ### Fixed
