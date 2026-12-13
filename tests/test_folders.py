@@ -126,6 +126,16 @@ def test_domains_and_fallbacks_come_from_configuration(monkeypatch):
     assert folders.folder_for(5, ["meta"]) == folders.INBOX
 
 
+def test_no_default_fallback_files_into_a_domain_folder():
+    """A fallback into a domain folder is a way in for any key that may write the
+    fallback tag: `briefing:finance` let a key scoped to homelab+briefing file a
+    `briefing`-only post into Finance/ (security audit 2026-12, P-9)."""
+    tax = folders.taxonomy()
+    assert not set(tax.fallbacks.values()) & {folders.folder_for(5, [d]) for d in folders.domains()}
+    assert folders.folder_for(5, ["briefing"]) == folders.INBOX
+    assert folders.folder_for(5, ["financial-analyst"]) == folders.INBOX
+
+
 def test_a_malformed_entry_is_skipped_with_a_warning(monkeypatch, caplog):
     monkeypatch.setattr(settings, "relay_domains", "finance, Bad Tag, ../x:..,finance:Again,dev")
     monkeypatch.setattr(settings, "relay_folder_fallbacks", "digest, news:../up, finance:Digests, digest:Digests")

@@ -220,13 +220,15 @@ class Settings(BaseSettings):
     # is `tag` or `tag:Folder` (default: the tag capitalised), a fallback
     # `tag:target` (a domain tag, or a folder name). Keep in step with the
     # taxonomy in master document #0. Malformed entries are skipped with a
-    # warning. Changing them never moves an existing file.
+    # warning. Changing them never moves an existing file. A fallback into a
+    # domain folder lets any key that may write the fallback tag file posts there,
+    # so none of the defaults does (`briefing:finance` once let a homelab-scoped
+    # key into Finance/).
     relay_domains: str = (
         "finance,career,homelab,dev,audio,photography,music,auto,gaming,radio,watches,reading"
     )
     relay_folder_fallbacks: str = (
-        "financial-analyst:finance,briefing:finance,daily-digest:Digests,news-digest:Digests,"
-        "digest:Digests,news:Digests,meta:Inbox,index:Inbox"
+        "daily-digest:Digests,news-digest:Digests,digest:Digests,news:Digests,meta:Inbox,index:Inbox"
     )
     relay_palette: str = "default"
     relay_transparent: bool = False
