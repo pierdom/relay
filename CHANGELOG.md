@@ -4,6 +4,13 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.38.1] — 2026-12-13
+
+### Fixed
+- **A `briefing`-only post no longer files into `Finance/`.** The built-in `RELAY_FOLDER_FALLBACKS` sent `briefing` (and the retired `financial-analyst` series) to the finance folder, so a key scoped to other tags plus `briefing` could place notes among the finance ones. Both entries are gone: such a post now goes to `Inbox/`. Existing notes don't move. If you relied on them, set `RELAY_FOLDER_FALLBACKS` yourself
+
+---
+
 ## [1.38.0] — 2026-12-12
 
 ### Changed
