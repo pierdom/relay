@@ -319,3 +319,55 @@ def test_a_log_header_that_does_not_parse_drops_its_paths():
     assert [(r.sha, r.author) for r in revs] == [("aaa", "alice")]
     assert [row[0] for row in history._parse_log_paths(out)] == ["aaa"]
     assert history._parse_log(f"{rs}ccc{fs}2026-10-03T00:00:00Z{fs}relay{fs}ttl expiry\n\nB.md\n")[0].author is None
+
+
+# ── paths git quotes (security audit 2026-12, P-10) ──────────────────────────
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stem", ['Said "hi"', "Back\\slash", "Tab\there", "New\nline"])
+async def test_a_note_whose_name_git_quotes_keeps_its_history(client, stem):
+    """git prints a path holding `"`, `\\` or a control character C-quoted
+    (`"Said \\"hi\\".md"`) even with core.quotePath=false. Relay never names a
+    file that way, but a note made outside it (shell, script, another sync
+    client) can be; its revisions, its place in the deleted list, its restore
+    and its /changes rows all read the quoted form and found nothing."""
+    from relay import watcher
+
+    post = await _create(client, "Quoted Source", content="first body")
+    pid = post["id"]
+    old = Path(settings.vault_path) / git("ls-files", "*Quoted Source.md")
+    new = old.with_name(f"{stem}.md")
+    old.rename(new)
+    await watcher._reconcile([str(old), str(new)])
+    new.write_text(new.read_text(encoding="utf-8").replace("first body", "second body"), encoding="utf-8")
+    await watcher._reconcile([str(new)])
+
+    r = await client.get(f"/posts/{pid}/history", headers=AUTH)
+    assert r.status_code == 200, r.text
+    paths = [rev["path"] for rev in r.json()["items"]]
+    assert paths[0] == new.relative_to(settings.vault_path).as_posix()
+
+    new.unlink()
+    await watcher._reconcile([str(new)])
+    r = await client.get("/posts/deleted", headers=AUTH)
+    gone = {d["id"]: d for d in r.json()["items"]}
+    assert gone[pid]["title"] == stem
+
+    r = await client.post(f"/posts/{pid}/restore", json={"sha": gone[pid]["sha"]}, headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert "second body" in r.json()["content"]
+
+    r = await client.get("/changes", headers=AUTH)
+    titles = {(c["id"], c["action"]): c["title"] for c in r.json()["items"]}
+    assert titles[(pid, "external_delete")] == stem
+
+
+def test_unquote_path_reverses_git_c_quoting():
+    assert history._unquote_path('"Said \\"hi\\".md"') == 'Said "hi".md'
+    assert history._unquote_path('"Back\\\\slash.md"') == "Back\\slash.md"
+    assert history._unquote_path('"Tab\\there.md"') == "Tab\there.md"
+    assert history._unquote_path('"New\\nline.md"') == "New\nline.md"
+    assert history._unquote_path('"caf\\303\\251 \\001.md"') == "café \x01.md"
+    assert history._unquote_path("plain è.md") == "plain è.md"
+    assert history._unquote_path('"unterminated') == '"unterminated'

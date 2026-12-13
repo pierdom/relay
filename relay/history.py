@@ -312,6 +312,42 @@ _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]+")
 
 def _clean_line(text: str) -> str:
     return _CONTROL_RE.sub(" ", text).strip()
+
+
+_C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def _unquote_path(path: str) -> str:
+    """A path as git printed it, back to the real name.
+
+    `core.quotePath=false` only stops git escaping bytes above 0x7f. A name
+    holding `"`, `\\` or a control character is still printed C-quoted
+    (`"Said \\"hi\\".md"`), which matched no file: such a note had no revisions,
+    no deleted-list entry, no restore and no /changes rows (security audit
+    2026-12, P-10). Relay never names a file that way; a shell or another
+    sync client can. Anything not wrapped in quotes is returned as is.
+    """
+    if len(path) < 2 or path[0] != '"' or path[-1] != '"':
+        return path
+    out = bytearray()
+    body, i = path[1:-1], 0
+    while i < len(body):
+        ch = body[i]
+        if ch != "\\" or i + 1 == len(body):
+            out += ch.encode("utf-8")
+            i += 1
+            continue
+        nxt = body[i + 1]
+        if nxt in _C_ESCAPES:
+            out.append(_C_ESCAPES[nxt])
+            i += 2
+        elif body[i + 1:i + 4].isdigit() and len(body[i + 1:i + 4]) == 3:
+            out.append(int(body[i + 1:i + 4], 8) & 0xFF)
+            i += 4
+        else:  # not an escape git writes — keep it literally
+            out += ch.encode("utf-8")
+            i += 1
+    return out.decode("utf-8", errors="surrogateescape")
 # `%an`/`%ae` are the git *author* (see `_commit_sync`'s `--author`), not
 # `%cn`/`%ce` (the pinned `relay` committer). A revision carries the name only;
 # the changelog below also keeps the email.
@@ -352,7 +388,7 @@ def _parse_log(out: str) -> list[Revision]:
             parts = line[1:].split(_FS)
             sha, when, author, message = parts if len(parts) == 4 else ("", "", "", "")
             continue
-        path = line.strip()
+        path = _unquote_path(line.strip())
         # --name-only prints one line per path touched; the pathspec filter means
         # only the post's own file appears, so the first is the one we want.
         if path and sha and not any(r.sha == sha for r in revisions):
@@ -512,7 +548,7 @@ def _parse_log_paths(out: str) -> list[tuple[str, str, str, list[str]]]:
             sha, when, _author, message = parts if len(parts) == 4 else ("", "", "", "")
             paths = []
             continue
-        path = line.strip()
+        path = _unquote_path(line.strip())
         if path and sha:
             paths.append(path)
     if sha:
@@ -568,7 +604,7 @@ def _parse_commits(out: str) -> list[CommitPaths]:
         # every change a plain add/modify/delete, so status is always a
         # single letter and callers never need to special-case it.
         if sha:
-            changes.append((status, path))
+            changes.append((status, _unquote_path(path)))
     if sha:
         out_rows.append(CommitPaths(sha, when, message, changes, author_name, author_email))
     return out_rows
@@ -691,7 +727,7 @@ def _deleted_entries(revisions: str) -> list[Deletion]:
             # else that isn't a sha came from a commit message holding our own
             # separators — never pass it to git as an argument (`--output=…`).
             continue
-        for path in (p.strip() for p in names.split("\n")):
+        for path in (_unquote_path(p.strip()) for p in names.split("\n")):
             if not path or is_hidden_relpath(path):
                 continue
             # The last commit that *touched* this path before the delete. The
@@ -722,9 +758,17 @@ def _deleted_entries(revisions: str) -> list[Deletion]:
 
 
 def _blobs_sync(specs: list[tuple[str, str]]) -> list[str | None]:
-    """``_blob_sync`` for many ``(sha, path)`` pairs in one ``git cat-file --batch``."""
+    """``_blob_sync`` for many ``(sha, path)`` pairs in one ``git cat-file --batch``.
+
+    The batch reads one spec per line, so a path holding a newline (only
+    possible from outside relay — P-10) would split into two specs and shift
+    every later answer onto the wrong post. Those few are read one at a time.
+    """
     if not specs:
         return []
+    if any("\n" in path for _, path in specs):
+        batched = iter(_blobs_sync([spec for spec in specs if "\n" not in spec[1]]))
+        return [_blob_sync(sha, path) if "\n" in path else next(batched) for sha, path in specs]
     cmd = ["git", f"--git-dir={_git_dir()}", f"--work-tree={settings.vault_path}", *_IDENTITY, "cat-file", "--batch"]
     stdin = "".join(f"{sha}:{path}\n" for sha, path in specs).encode()
     out = subprocess.run(cmd, input=stdin, capture_output=True, timeout=_TIMEOUT_SECONDS).stdout

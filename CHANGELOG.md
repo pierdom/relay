@@ -4,6 +4,13 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.38.2] — 2026-12-13
+
+### Fixed
+- **A note whose filename holds a double quote, a backslash or a control character keeps its history.** git prints such names escaped and in quotes, so relay matched them to no file: the note showed no revisions, never appeared among deleted posts, couldn't be restored and was missing from `/changes`. relay never names a file that way, but a script or another sync client can. A newline in such a name could also have shifted the deleted list's contents onto other posts
+
+---
+
 ## [1.38.1] — 2026-12-13
 
 ### Fixed
