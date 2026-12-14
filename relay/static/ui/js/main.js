@@ -1215,7 +1215,7 @@ function openPostModal(post, { pushHistory = true, origin } = {}) {
   const pmExpiresHtml = post.expires_at
     ? `<div class="pm-time">expires ${relativeTime(post.expires_at)}</div>`
     : '';
-  const pmMasterBadge = post.id === 0 ? `<div class="master-badge" style="margin-bottom:8px">${ICON_STAR}Master document</div>` : '';
+  const pmMasterBadge = post.id === 0 ? `<div class="master-badge pm-master-badge">${ICON_STAR}Master document</div>` : '';
   const pmIdPill = `<span class="post-id-pill" style="margin-right:6px">#${post.id}</span>`;
   const pmTime = `<div class="pm-time">${pmIdPill}${timeLabel}${authorChip(post)}</div>`;
   pmMeta.innerHTML = (tagsHtml || srcHtml)

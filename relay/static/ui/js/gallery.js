@@ -18,7 +18,7 @@ let deps;
 /** `{ isAuthed, sidebarRow, folderLabel, closeSidebar }` from main.js. */
 export function initGallery(d) { deps = d; }
 
-/** A new session starts on "All files". */
+/** A new session starts on "all". */
 export function resetGallery() { attachFolder = null; }
 
 const attPath = (a) => '/attachments/' + [a.folder, 'assets', a.filename].map(encodeURIComponent).join('/');
@@ -45,7 +45,7 @@ function renderAttachSidebar() {
     active: attachFolder === folder, onClick: () => selectAttachFolder(folder),
   });
   tagList.replaceChildren(
-    row(null, 'All files', attachCache.length),
+    row(null, 'all', attachCache.length),   // lower case, as on Tags and Tree
     ...[...counts.keys()].sort().map(folder => row(folder, folder, counts.get(folder))),
   );
 }

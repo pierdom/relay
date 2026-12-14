@@ -16,7 +16,7 @@ emoji too. Font coverage is a related trap — measured in the CI browser the
 original `▸` had exactly the width of a notdef box, so any check of the form
 "does something render" reports on the font stack rather than the markup.
 
-The alignment half is the part that is easy to get wrong: the `all` / `All files`
+The alignment half is the part that is easy to get wrong: the `all`
 row has no icon, so with the element simply omitted its label sat left of every
 folder beneath it. `.folder-ico` is a fixed-width gutter present in every row,
 empty on that one.

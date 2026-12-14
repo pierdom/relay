@@ -64,7 +64,9 @@ const DEFAULT_ID = 'dark';
 
 const themeBtn = document.getElementById('themeBtn');
 const themeMenu = document.getElementById('themeMenu');
-const brandMark = document.querySelector('.brand-mark');
+// The header mark and the login card's: both follow the theme (the login one
+// once stayed on the dark file and all but vanished on light themes).
+const brandMarks = document.querySelectorAll('.brand-mark, .login-mark');
 
 function current() {
   const id = document.documentElement.getAttribute('data-theme') || DEFAULT_ID;
@@ -76,9 +78,8 @@ function reflect() {
   const theme = current();
   // Two mark files, not one recoloured by CSS — the SVGs differ in more than
   // colour, so `dark` has to be known here.
-  if (brandMark) {
-    brandMark.src = theme.dark ? '/assets/relay-mark-on-dark.svg' : '/assets/relay-mark.svg';
-  }
+  const mark = theme.dark ? '/assets/relay-mark-on-dark.svg' : '/assets/relay-mark.svg';
+  brandMarks.forEach(img => { img.src = mark; });
   // The icon is a static palette in the markup: this control opens a menu, so
   // nothing about it should look like it flips between two states. Only the
   // label changes, and it names the theme actually in use.

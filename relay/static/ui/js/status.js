@@ -56,10 +56,22 @@ function smRows(pairs) {
   const dl = el('dl', 'sm-rows');
   for (const [label, value] of pairs) {
     const dt = document.createElement('dt'); dt.textContent = label;
-    const dd = document.createElement('dd'); dd.textContent = value;
+    const dd = document.createElement('dd');
+    if (value instanceof Node) dd.append(value); else dd.textContent = value;
     dl.append(dt, dd);
   }
   return dl;
+}
+
+// A path breaks after a `/` (a `<wbr>`, no added character, so a copy stays
+// exact) instead of mid-name: `…/vaul` + `t` once ended the Vault section.
+function pathNode(path) {
+  const span = document.createElement('span');
+  path.split(/(?<=\/)/).forEach((part, i) => {
+    if (i) span.append(document.createElement('wbr'));
+    span.append(part);
+  });
+  return span;
 }
 
 // `display: contents` on the row, so the dot+label and the note land in the same
@@ -343,7 +355,7 @@ function renderStatus(d) {
 
   const v = d.vault;
   smBody.appendChild(smSection('Vault', smRows([
-    ['Path', v.path],
+    ['Path', pathNode(v.path)],
     ['Posts', String(v.posts)],
     ['Tags', String(v.tags)],
     ['Folders', String(v.folders)],

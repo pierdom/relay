@@ -22,7 +22,10 @@ function paint() {
     li.className = 'sw-item';
     li.setAttribute('role', 'option');
     li.setAttribute('aria-selected', String(i === active));
-    li.textContent = p.title;
+    const label = document.createElement('span');
+    label.className = 'ac-label';
+    label.textContent = p.title;
+    li.appendChild(label);
     const id = document.createElement('span');
     id.className = 'ac-hint';
     id.textContent = `#${p.id}`;
