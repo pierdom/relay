@@ -4,6 +4,21 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.39.1] — 2026-12-14
+
+### Changed
+From the same web UI review as 1.38.4:
+- **Search results show why they matched.** When a hit's opening doesn't contain what you searched for, its card quotes the passage that does, with the search terms marked. Searching "backup" no longer shows "Homelab architecture" with an opening that never mentions a backup. Full posts in a search result carry the same `match` passage that summaries already had (`null` when the opening already shows it)
+- **Notes waiting to be filed say so.** A note in Inbox (no domain tag yet) shows a dashed **Inbox** marker where its tags go, on the card and in the opened post; clicking it opens the Inbox folder. Every post now reports its `folder`
+- **The phone tag drawer is quieter.** A touch screen showed a pencil and a clock on every tag, about 26 icons for 13 tags, the clock even on tags that expire nothing. Now the selected tag carries both, and elsewhere only a tag that really expires its posts shows its clock
+
+### Fixed
+- **Ctrl-K pressed straight after loading** finds posts as soon as the link index arrives, instead of keeping the empty result it opened with
+- **Switching to Files while the sidebar is still loading** keeps the files list; the tag list's late response used to paint over it
+- Two CI flakes these caused, and two browser smokes that failed whenever another test had added a post with the same tag
+
+---
+
 ## [1.39.0] — 2026-12-14
 
 ### Changed
