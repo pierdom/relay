@@ -520,10 +520,13 @@ async function postCount() {
   return d.total + (d.pinned ? 1 : 0);
 }
 
+// Each sidebar list paints only if its tab is still the one showing when its
+// fetch returns: sign-in's tag list, still loading when Files was clicked,
+// landed on top of the files list (a CI flake in test_folder_rows).
 async function loadTags() {
   try {
     const [data, count] = await Promise.all([apiFetch('/tags'), postCount()]);
-    renderTags(data.tags, count);
+    if (sidebarMode === 'tags') renderTags(data.tags, count);
   } catch {}
 }
 
@@ -687,7 +690,7 @@ async function loadFolders() {
   if (!authed) return;
   try {
     const [data, count] = await Promise.all([apiFetch('/folders'), postCount()]);
-    renderFolders(data.folders, count);
+    if (sidebarMode === 'tree') renderFolders(data.folders, count);
   } catch {}
 }
 
@@ -731,7 +734,7 @@ async function selectFolder(folder) {
   await loadPosts(true);
 }
 
-initGallery({ isAuthed: () => authed, sidebarRow, folderLabel, closeSidebar });
+initGallery({ isAuthed: () => authed, onFilesTab: () => sidebarMode === 'files', sidebarRow, folderLabel, closeSidebar });
 initTagEditors({ renderTags, postCount, selectTag, loadTags, wireTagControls });
 
 /* The active filter, shown beside the search box: a search runs inside it,
