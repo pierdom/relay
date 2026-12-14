@@ -256,6 +256,12 @@ async function openPostFromUrl() {
 const authorChip = (post) => !post.updated_by ? ''
   : `<button type="button" class="post-author" title="Show posts by ${escHtml(post.updated_by)}">${authorMark(post.updated_by).outerHTML}by ${escHtml(post.updated_by)}</button>`;
 const tagPills = (tags) => tags.map(t => `<span class="tag-pill" data-tag="${escHtml(t)}">${escHtml(t)}</span>`).join('');
+// A note still in Inbox is waiting to be filed: it has no domain tag yet. Say
+// so where its tags go, and let the marker open the Inbox folder.
+const INBOX = 'Inbox';
+const inboxPill = (post) => post.id !== 0 && post.folder === INBOX
+  ? `<button type="button" class="inbox-pill" title="Not filed yet: a domain tag moves it out of Inbox">${ICON_FOLDER}Inbox</button>`
+  : '';
 
 async function openPostById(id, { onError, origin, pushHistory = true } = {}) {
   if (!confirmLeaveEditor()) return;
@@ -939,7 +945,7 @@ function renderPost(post) {
   const titleHtml  = !post.title ? ''
     : post.id === 0 ? `<span class="post-title">${escHtml(post.title)}</span>`
     : `<a class="post-title" href="/id/${post.id}">${escHtml(post.title)}</a>`;
-  const tagsHtml   = tagPills(post.tags);
+  const tagsHtml   = inboxPill(post) + tagPills(post.tags);
   // Host only on a card — the full URL is its tooltip, and a link in the modal.
   const src        = post.source ? sourceParts(post.source) : null;
   const srcHtml    = src ? `<span class="post-source" title="${escHtml(post.source)}">via ${escHtml(src.label)}</span>` : '';
@@ -998,6 +1004,7 @@ function renderPost(post) {
     pill.addEventListener('click', e => { e.stopPropagation(); selectTag(pill.dataset.tag); })
   );
   el.querySelector('.post-author')?.addEventListener('click', e => { e.stopPropagation(); selectAuthor(post.updated_by); });
+  el.querySelector('.inbox-pill')?.addEventListener('click', e => { e.stopPropagation(); selectFolder(INBOX); });
   el.querySelector('a.post-title')?.addEventListener('click', e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) { e.stopPropagation(); return; }   // browser's own
     e.preventDefault();   // bubble on to the card, which opens the modal
@@ -1206,7 +1213,7 @@ function openPostModal(post, { pushHistory = true, origin } = {}) {
   pmDelete.hidden = post.id === 0;   // the master document is undeletable
   pmTitle.style.display = post.title ? '' : 'none';
 
-  const tagsHtml  = tagPills(post.tags);
+  const tagsHtml  = inboxPill(post) + tagPills(post.tags);
   const src       = post.source ? sourceParts(post.source) : null;
   const srcHtml   = !src ? ''
     : src.href ? `<a class="post-source" href="${escHtml(src.href)}" target="_blank" rel="noopener noreferrer" title="${escHtml(post.source)}">via ${escHtml(src.label)}</a>`
@@ -1227,6 +1234,7 @@ function openPostModal(post, { pushHistory = true, origin } = {}) {
     pill.addEventListener('click', e => { e.stopPropagation(); closePostModal(); selectTag(pill.dataset.tag); })
   );
   pmMeta.querySelector('.post-author')?.addEventListener('click', () => { closePostModal(); selectAuthor(post.updated_by); });
+  pmMeta.querySelector('.inbox-pill')?.addEventListener('click', () => { closePostModal(); selectFolder(INBOX); });
 
   const pmContent = stripTitleHeading(post.content, post.title);
   pmBody.innerHTML = `<div class="post-body">${renderBody(pmContent)}</div>`

@@ -158,6 +158,11 @@ class PostResponse(BaseModel):
         description="Set when the read asked for the outline: every heading, with its section's size. "
         "Without a section, content then holds only the text before the first heading",
     )
+    folder: str | None = Field(
+        default=None,
+        description="First-level vault folder the post is filed in (derived from its path, read-only) — "
+        "``Inbox`` means it has no domain tag yet",
+    )
 
     @classmethod
     def from_row(cls, row) -> PostResponse:
@@ -173,6 +178,7 @@ class PostResponse(BaseModel):
             properties=decode_properties(row["properties"]),
             updated_by=row["updated_by"],
             etag=etag_for_row(row),
+            folder=folders.folder_of(row["path"]) if "path" in row.keys() else None,  # noqa: SIM118 — sqlite3.Row
         )
 
 

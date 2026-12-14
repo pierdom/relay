@@ -60,7 +60,7 @@ curl -X PATCH http://localhost:8000/posts/42 \
   -d '{"tags": ["news", "ai", "verified"]}'
 ```
 
-`PATCH` changes only what you send; `tags` replaces the list (`[]` clears it); `id` and `created_at` never change. Other front-matter keys (Obsidian `aliases`, custom fields) round-trip verbatim and are returned read-only as `properties` — edit them in Obsidian or by hand.
+`PATCH` changes only what you send; `tags` replaces the list (`[]` clears it); `id` and `created_at` never change. Other front-matter keys (Obsidian `aliases`, custom fields) round-trip verbatim and are returned read-only as `properties` — edit them in Obsidian or by hand. Every post also reports its first-level `folder` (read-only, derived from where the file lives; `Inbox` means it has no domain tag yet).
 
 ### Partial edits and optimistic concurrency
 

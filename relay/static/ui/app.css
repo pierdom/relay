@@ -1578,6 +1578,17 @@ a.post-title { text-decoration: none; }
   transition: color 0.12s, border-color 0.12s;
 }
 .tag-pill:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+/* "Inbox": the note has no domain tag yet. Shaped like a pill so it sits in the
+   tag row, dashed so it never reads as a tag of its own. */
+.inbox-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  font: inherit; font-size: 10px; padding: 2px 7px; border-radius: 3px;
+  background: transparent; color: var(--accent-3); cursor: pointer;
+  border: 1px dashed color-mix(in srgb, var(--accent-3) 60%, transparent); letter-spacing: 0.02em;
+  transition: color 0.12s, border-color 0.12s;
+}
+.inbox-pill svg { width: 11px; height: 11px; }
+.inbox-pill:hover { color: var(--accent); border-color: var(--accent); }
 /* A long "via …" is one unbreakable run: cap + ellipsis it so it can never
    push the header (and with it the card's 1fr track) wider than the card. */
 .post-source {
