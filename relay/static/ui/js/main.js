@@ -20,6 +20,7 @@ import { authorMark } from './dom.js';
 import { refreshLinks } from './links.js';
 import { extractMedia, renderBody, stripTitleHeading, wrapTables } from './render.js';
 import { initSwitcher, openSwitcher } from './switcher.js';
+import { initMasonry } from './masonry.js';
 import { initGallery, loadAttachments, resetGallery } from './gallery.js';
 import { forgetTagEditor, initTagEditors, startTagConfig, startTagRename } from './tag-editors.js';
 import { hideLinkPreview, initLinkPreview } from './link-preview.js';
@@ -673,6 +674,7 @@ initStatus({
     });
   },
 });
+initMasonry(feed);
 initSwitcher(id => openPostById(id, { onError: e => showToast(`Couldn’t open post #${id}: ${e.message}`, { error: true }) }));
 
 async function loadFolders() {

@@ -157,3 +157,27 @@ def test_the_status_panel_breaks_the_vault_path_at_slashes(relay_server, seed, b
         assert dd.text_content().startswith("/")
     finally:
         context.close()
+
+
+def test_list_cards_form_a_centred_column_on_a_wide_screen(page, relay_server):
+    """Full width, a list card's text stopped at its measure and its thumbnail
+    and actions sat at the far edge, an empty band between."""
+    page.set_viewport_size({"width": 1600, "height": 900})
+    page.locator("#vtList").click()
+    card = page.locator("#feed:not(.grid) > .post:not(.pinned)").first
+    card.wait_for()
+    box = card.bounding_box()
+    feed = page.locator("#feed").bounding_box()
+    assert box["width"] <= 54 * 16 + 1, box
+    left_margin = box["x"] - feed["x"]
+    right_margin = feed["x"] + feed["width"] - (box["x"] + box["width"])
+    assert abs(left_margin - right_margin) < 12, (left_margin, right_margin)
+
+
+def test_theme_swatches_show_background_and_accent(page):
+    page.locator("#themeBtn").click()
+    swatch = page.locator('.theme-swatch[data-theme="gruvbox"]')
+    swatch.wait_for()
+    image = swatch.evaluate("s => getComputedStyle(s).backgroundImage")
+    assert image.startswith("linear-gradient"), image
+    page.keyboard.press("Escape")
