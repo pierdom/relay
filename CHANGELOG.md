@@ -4,6 +4,16 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.39.0] — 2026-12-14
+
+### Changed
+From the same web UI review as 1.38.4:
+- **Grid view packs as masonry.** Each card keeps its own height (up to 340px) and starts right under the card above it, instead of stretching to the tallest card in its row and leaving short notes as mostly empty boxes. Order is unchanged: newest first, left to right, and j/k still follow it
+- **List view is a centred column on wide screens.** Cards are as wide as their text plus a thumbnail, so the thumbnail and the Edit/Delete buttons sit next to the text instead of at the far edge of the window. A long title wraps onto a second line instead of being cut
+- **The theme menu's swatches show two colours**: each theme's background with its accent in one corner, so similar dark themes are easier to tell apart
+
+---
+
 ## [1.38.4] — 2026-12-13
 
 ### Fixed

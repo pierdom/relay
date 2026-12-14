@@ -458,12 +458,15 @@ def test_the_master_document_is_one_line_until_opened(page):
 # ── 10. Grid tiles ───────────────────────────────────────────────────────────
 
 
-def test_grid_tiles_size_to_content_but_line_up_in_a_row(page, relay_server):
-    # Newest first: four one-line tiles fill the first row of four, the tall one
-    # starts the next.
+def test_grid_tiles_keep_their_own_height_and_pack_as_masonry(page, relay_server):
+    """Tiles size to content (≤340px) and each starts under the tile above it.
+
+    They used to stretch to their row's tallest, which left a short note as a
+    mostly empty 340px box beside a long one (December 2026 review).
+    """
     tag = _tag()
     long = _new(relay_server, "Tall tile", _LONG, tag)
-    for i in range(4):
+    for i in range(7):
         _new(relay_server, f"Tile {i}", "one line", tag)
     page.set_viewport_size({"width": 1400, "height": 900})
     page.reload()
@@ -471,17 +474,22 @@ def test_grid_tiles_size_to_content_but_line_up_in_a_row(page, relay_server):
     _filter_tag(page, tag)
     page.locator("#vtGrid").click()
     page.locator(f'.post[data-id="{long["id"]}"]').wait_for()
-    page.wait_for_timeout(400)
+    page.wait_for_timeout(500)
     tiles = page.evaluate("""() => [...document.querySelectorAll('#feed.grid > .post:not(.pinned)')].map(t => {
         const r = t.getBoundingClientRect();
-        return { top: Math.round(r.top), h: Math.round(r.height), tall: t.textContent.includes('Tall tile') };
+        return { left: Math.round(r.left), top: r.top, bottom: r.bottom, h: r.height,
+                 tall: t.textContent.includes('Tall tile') };
     })""")
     tall = next(t for t in tiles if t["tall"])
+    short = [t for t in tiles if not t["tall"]]
     assert tall["h"] <= 340, tiles
-    rows = {}
+    assert all(t["h"] < 200 for t in short), f"short tiles stretched: {tiles}"
+    columns = {}
     for t in tiles:
-        rows.setdefault(t["top"], set()).add(t["h"])
-    assert all(len(h) == 1 for h in rows.values()), f"a row's tiles differ in height: {tiles}"
-    short_rows = [h.pop() for top, h in rows.items() if top != tall["top"]]
-    assert short_rows and all(h < 300 for h in short_rows), f"short tiles still fill 340px: {tiles}"
+        columns.setdefault(t["left"], []).append(t)
+    for col in columns.values():
+        col.sort(key=lambda t: t["top"])
+        for above, below in zip(col, col[1:], strict=False):
+            gap = below["top"] - above["bottom"]
+            assert 11 <= gap <= 15, f"tiles overlap or leave a hole ({gap:.1f}px): {col}"
     page.locator("#vtList").click()

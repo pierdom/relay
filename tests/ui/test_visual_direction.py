@@ -84,8 +84,10 @@ def test_list_cards_keep_a_line_length(page, relay_server):
     page.reload()
     body = page.locator(f'.post[data-id="{post["id"]}"] .post-body')
     body.wait_for()
-    card = page.locator(f'.post[data-id="{post["id"]}"]').bounding_box()
-    assert body.bounding_box()["width"] < card["width"] * 0.7, (body.bounding_box(), card)
+    # The text keeps its 80ch measure on a wide screen; since 1.39 the card
+    # itself is a centred column only a little wider than that.
+    measure = body.evaluate("b => parseFloat(getComputedStyle(b).maxWidth)")
+    assert measure and body.bounding_box()["width"] <= measure + 1, (body.bounding_box(), measure)
 
 
 def test_a_writer_keeps_one_mark_and_writers_differ(page, relay_server):
