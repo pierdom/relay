@@ -101,11 +101,16 @@ def test_backticked_attachment_embed_syntax_is_not_rendered_as_an_image(page, re
     assert "![[chart.png]]" in card.inner_text(), "literal syntax example should still read as plain text"
 
 
+# The server is shared by the whole session, so other tests add posts too
+# (test_ui_audit tags one `radio`): these check what a filter means — every
+# card carries the tag, or the term — never how many posts there are.
 def test_tag_filter_narrows_the_feed(page):
     page.locator(".feed .post").first.wait_for(timeout=10_000)
-    page.locator(".tag-item", has_text="radio").first.click()
+    page.locator(".tag-item", has=page.locator("button.tag-name", has_text="radio")).first.click()
     page.wait_for_function(
-        "() => document.querySelectorAll('.feed .post').length === 1", timeout=10_000
+        "() => { const cards = [...document.querySelectorAll('.feed .post')];"
+        " return cards.length > 0 && cards.every(c => c.querySelector('.tag-pill[data-tag=\"radio\"]')); }",
+        timeout=10_000,
     )
     assert page.get_by_text("Radio Log").first.is_visible()
 
@@ -114,11 +119,11 @@ def test_search_filters_the_feed(page):
     page.locator(".feed .post").first.wait_for(timeout=10_000)
     page.locator("#searchInput").fill("Radio")
     page.wait_for_function(
-        "() => [...document.querySelectorAll('.feed .post')]"
-        ".every(p => p.textContent.includes('Radio'))",
+        "() => { const cards = [...document.querySelectorAll('.feed .post')];"
+        " return cards.length > 0 && cards.every(p => p.textContent.toLowerCase().includes('radio')); }",
         timeout=10_000,
     )
-    assert page.locator(".feed .post").count() >= 1
+    assert page.get_by_text("Radio Log").first.is_visible()
 
 
 def test_post_modal_opens_with_the_body(page):

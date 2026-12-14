@@ -15,7 +15,7 @@ let attachCache = [];       // last-fetched attachment list
 let attachFolder = null;    // active folder filter (null = all)
 let deps;
 
-/** `{ isAuthed, sidebarRow, folderLabel, closeSidebar }` from main.js. */
+/** `{ isAuthed, onFilesTab, sidebarRow, folderLabel, closeSidebar }` from main.js. */
 export function initGallery(d) { deps = d; }
 
 /** A new session starts on "all". */
@@ -26,6 +26,7 @@ const attPath = (a) => '/attachments/' + [a.folder, 'assets', a.filename].map(en
 export async function loadAttachments() {
   if (!deps.isAuthed()) return;
   try { attachCache = (await apiFetch('/attachments')).items; } catch { attachCache = []; }
+  if (!deps.onFilesTab()) return;   // the tab was left while this loaded (main.js loadTags)
   renderAttachSidebar();
   renderAttachGallery();
 }

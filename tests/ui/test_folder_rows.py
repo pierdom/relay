@@ -130,6 +130,8 @@ def test_the_tree_list_marks_folders_and_aligns_them(page):
 def test_the_files_list_marks_folders_and_aligns_them(page, relay_server):
     _seed_attachment(relay_server)
     page.reload()
+    # Click only once signed in: a click before that is reset to Tags by init().
+    page.locator(".feed .post").first.wait_for()
     page.locator("#tabFiles").click()
     _assert_folder_rows(page)
 

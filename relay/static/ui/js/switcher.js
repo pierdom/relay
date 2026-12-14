@@ -5,7 +5,7 @@
  */
 
 import { wireModal } from './dialog.js';
-import { matchPosts } from './links.js';
+import { LINKS_EVENT, matchPosts } from './links.js';
 
 const modal = document.getElementById('switcherModal');
 const input = document.getElementById('swInput');
@@ -63,6 +63,10 @@ function close() {
 }
 
 input.addEventListener('input', search);
+// Opened before the link index arrived, it showed what the old one held and
+// kept showing it: re-match when a fresh index lands, keeping the selection
+// on the first row as a new search does.
+document.addEventListener(LINKS_EVENT, () => { if (modal.classList.contains('open')) search(); });
 input.addEventListener('keydown', e => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();

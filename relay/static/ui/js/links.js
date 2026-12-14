@@ -7,6 +7,9 @@
 
 import { apiFetch } from './api.js';
 
+/** Fired on `document` whenever the index has been replaced. */
+export const LINKS_EVENT = 'relay:links';
+
 let posts = [];   // [{ id, title }], by title
 let byTitle = new Map();
 let ids = new Set();
@@ -22,6 +25,9 @@ export async function refreshLinks() {
     byTitle = new Map();
     for (const i of items) if (!byTitle.has(norm(i.title))) byTitle.set(norm(i.title), i.id);
     ids = new Set(items.map(i => i.id));
+    // Anything already showing matches (the quick switcher, opened straight
+    // after sign-in) re-runs them: it searched the index this replaced.
+    document.dispatchEvent(new Event(LINKS_EVENT));
   } catch { /* keep the last good index */ }
 }
 
