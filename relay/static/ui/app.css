@@ -1620,6 +1620,12 @@ a.post-title { text-decoration: none; }
 .post-body :is(h1, h2, h3, h4, h5, h6, table, code, pre, kbd) { font-family: var(--font-ui); }
 .post-body hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
 .post-body p         { margin: 6px 0; }
+/* A search hit's matching passage, quoted in place of the card's opening. The
+   terms are marked with the accent's tint, never a fill of their own. */
+.post-match mark {
+  background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text);
+  border-radius: 2px; padding: 0 1px;
+}
 /* 2.2em holds a two-digit marker ("10.") inside the box — 18px clipped "1." to
    "." in feed cards and hung the numbers left of the modal's reading column. */
 .post-body ul, .post-body ol { padding-left: 2.2em; margin: 6px 0; }

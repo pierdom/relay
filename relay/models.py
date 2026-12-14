@@ -163,9 +163,14 @@ class PostResponse(BaseModel):
         description="First-level vault folder the post is filed in (derived from its path, read-only) — "
         "``Inbox`` means it has no domain tag yet",
     )
+    match: str | None = Field(
+        default=None,
+        description="Search results only: the passage that matched, when the post's opening doesn't already "
+        "show it — see PostSummary.match",
+    )
 
     @classmethod
-    def from_row(cls, row) -> PostResponse:
+    def from_row(cls, row, match: Match | None = None) -> PostResponse:
         return cls(
             id=row["id"],
             title=row["title"],
@@ -179,6 +184,7 @@ class PostResponse(BaseModel):
             updated_by=row["updated_by"],
             etag=etag_for_row(row),
             folder=folders.folder_of(row["path"]) if "path" in row.keys() else None,  # noqa: SIM118 — sqlite3.Row
+            match=None if match is None or match.repeats(make_excerpt(row["content"])) else match.text,
         )
 
 

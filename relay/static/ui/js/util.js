@@ -69,6 +69,22 @@ export function escHtml(str) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** `text` as HTML with each word that starts with a search term in `<mark>`.
+ *  Prefix, not exact: the index stems ("backup" finds "backups"), so the
+ *  passage it quotes may hold a longer form of the word that was typed. */
+export function highlightTerms(text, search) {
+  const terms = [...new Set((search || '').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || [])];
+  if (!terms.length) return escHtml(text);
+  const alt = terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alt})[\\p{L}\\p{N}]*`, 'giu');
+  let out = '', at = 0;
+  for (const m of text.matchAll(re)) {
+    out += escHtml(text.slice(at, m.index)) + `<mark>${escHtml(m[0])}</mark>`;
+    at = m.index + m[0].length;
+  }
+  return out + escHtml(text.slice(at));
+}
+
 export const fmtBytes = (n) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
 // A fenced block or a single-line inline code span. Shared by main.js

@@ -28,7 +28,7 @@ import { closeThemeMenu, isThemeMenuOpen } from './theme.js';
 import { applySort, initViewPrefs, isDefaultSort, prefs } from './view-prefs.js';
 import { confirmLeaveEditor, dock, isDocked, isEditing, openEditor, READER_MQ, setEmpty, undock, wantsReader } from './reader.js';
 import { ICON_CHEVRON, ICON_CLOCK, ICON_FOLDER, ICON_IMAGE, ICON_PENCIL, ICON_STAR, ICON_TRASH } from './icons.js';
-import { cleanTag, escHtml, parseTags, postName, relativeTime, sourceParts, toUtcIso } from './util.js';
+import { cleanTag, escHtml, highlightTerms, parseTags, postName, relativeTime, sourceParts, toUtcIso } from './util.js';
 
 const LIMIT = 20;
 let authed = false;         // true once a session exists (cookie or key)
@@ -971,7 +971,11 @@ function renderPost(post) {
     }
   }
 
-  const bodyHtml = `<div class="post-body">${renderBody(contentToRender)}</div>`;
+  // A search hit whose opening doesn't show why it matched carries the passage
+  // that did (`match`); the card quotes that, terms marked, instead.
+  const bodyHtml = post.match && query.search
+    ? `<div class="post-body"><p class="post-match">${highlightTerms(post.match, query.search)}</p></div>`
+    : `<div class="post-body">${renderBody(contentToRender)}</div>`;
   const mediaHtml = media.thumb
     ? `<div class="post-media"><img src="${escHtml(media.thumb)}" alt="" loading="lazy"></div>`
     : '';

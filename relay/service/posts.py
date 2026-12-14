@@ -386,23 +386,24 @@ async def _list_posts_ranked(
             rows_by_id = {row["id"]: row for row in await cur.fetchall()}
     rows = [rows_by_id[pid] for pid in page_ids if pid in rows_by_id]
 
+    # A hybrid hit quotes its keyword passage when the body has one — the
+    # literal terms are the easier thing to judge — else its closest section.
+    # Full posts carry it too: the browser shows it in place of the card's opening.
+    keyword = await _keyword_matches(db, search, page_ids) if mode == "hybrid" or degraded else {}
+    best_chunk = {pid: cid for pid, _, cid in chunk_results if pid in rows_by_id and pid not in keyword}
+    chunk_text = await vectors.matched_chunks(db, best_chunk, rows)
+    matches = {
+        pid: keyword.get(pid) or (match_from_chunk(*chunk_text[pid]) if pid in chunk_text else None)
+        for pid in page_ids
+    }
     if summary:
-        # A hybrid hit quotes its keyword passage when the body has one — the
-        # literal terms are the easier thing to judge — else its closest section.
-        keyword = await _keyword_matches(db, search, page_ids) if mode == "hybrid" or degraded else {}
-        best_chunk = {pid: cid for pid, _, cid in chunk_results if pid in rows_by_id and pid not in keyword}
-        chunk_text = await vectors.matched_chunks(db, best_chunk, rows)
-        matches = {
-            pid: keyword.get(pid) or (match_from_chunk(*chunk_text[pid]) if pid in chunk_text else None)
-            for pid in page_ids
-        }
         return PostSummaryListResponse(
             items=[PostSummary.from_row(r, matches.get(r["id"])) for r in rows],
             total=len(ordered_ids), limit=limit, offset=offset, pinned=None,
             search_timing=search_timing,
         )
     return PostListResponse(
-        items=[PostResponse.from_row(r) for r in rows],
+        items=[PostResponse.from_row(r, matches.get(r["id"])) for r in rows],
         total=len(ordered_ids), limit=limit, offset=offset, pinned=None,
         search_timing=search_timing,
     )
@@ -523,8 +524,8 @@ async def list_posts(
     if pin_master and offset == 0:
         master = await _fetch(db, 0)
 
+    matches = await _keyword_matches(db, search, [r["id"] for r in rows]) if search else {}
     if summary:
-        matches = await _keyword_matches(db, search, [r["id"] for r in rows]) if search else {}
         return PostSummaryListResponse(
             items=[PostSummary.from_row(r, matches.get(r["id"])) for r in rows],
             total=count_row[0],
@@ -534,7 +535,7 @@ async def list_posts(
         )
 
     return PostListResponse(
-        items=[PostResponse.from_row(r) for r in rows],
+        items=[PostResponse.from_row(r, matches.get(r["id"])) for r in rows],
         total=count_row[0],
         limit=limit,
         offset=offset,
