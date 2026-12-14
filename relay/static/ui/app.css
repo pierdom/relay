@@ -1584,6 +1584,23 @@ a.post-title { text-decoration: none; }
   transition: color 0.12s, border-color 0.12s;
 }
 .tag-pill:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+/* "Inbox": the note has no domain tag yet. Shaped like a pill so it sits in the
+   tag row, dashed so it never reads as a tag of its own.
+   The outline is on the inner face, so a phone can grow the button's hit
+   area to 44px without stretching the pill. */
+.inbox-pill {
+  display: inline-flex; align-items: center; padding: 0; border: 0;
+  background: transparent; font: inherit; color: var(--accent-3); cursor: pointer;
+}
+.inbox-face {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; padding: 2px 7px; border-radius: 3px; letter-spacing: 0.02em;
+  border: 1px dashed color-mix(in srgb, var(--accent-3) 60%, transparent);
+  transition: color 0.12s, border-color 0.12s;
+}
+.inbox-pill svg { width: 11px; height: 11px; }
+.inbox-pill:hover { color: var(--accent); }
+.inbox-pill:hover .inbox-face { border-color: var(--accent); }
 /* A long "via …" is one unbreakable run: cap + ellipsis it so it can never
    push the header (and with it the card's 1fr track) wider than the card. */
 .post-source {
@@ -3089,6 +3106,7 @@ kbd {
     min-height: 44px; display: inline-flex; align-items: center; margin-block: -14px;
   }
   .post-author { min-width: 44px; }
+  .inbox-pill { min-width: 44px; min-height: 44px; margin-block: -14px; }
 
   /* List-mode cards keep the single-row header (title + tags side by side)
      at any width otherwise, so a handful of tags squeeze the title down to a

@@ -111,6 +111,20 @@ async def test_domain_folder_not_moved_on_retag(client, vault_dir):
     assert _folder_of(vault_dir, post["id"]) == "Homelab"  # unchanged
 
 
+@pytest.mark.asyncio
+async def test_a_full_post_says_which_folder_it_is_filed_in(client, vault_dir):
+    # The browser marks a note still waiting in Inbox; full posts (not only
+    # summaries) carry the folder for that, on create, read and list alike.
+    filed = (await client.post(
+        "/posts", json={"title": "filed", "content": "x", "tags": ["homelab"]}, headers=AUTH
+    )).json()
+    loose = (await client.post("/posts", json={"title": "loose", "content": "x"}, headers=AUTH)).json()
+    assert (filed["folder"], loose["folder"]) == ("Homelab", folders.INBOX)
+    assert (await client.get(f"/posts/{loose['id']}", headers=AUTH)).json()["folder"] == folders.INBOX
+    listed = {p["id"]: p["folder"] for p in (await client.get("/posts", headers=AUTH)).json()["items"]}
+    assert listed[filed["id"]] == "Homelab" and listed[loose["id"]] == folders.INBOX
+
+
 # ── a configurable taxonomy (RELAY_DOMAINS, RELAY_FOLDER_FALLBACKS) ──────────
 
 
