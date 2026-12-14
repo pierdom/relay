@@ -191,9 +191,27 @@ async def test_match_is_null_when_only_the_title_hits(client):
 
 
 @pytest.mark.asyncio
-async def test_match_only_on_search_summaries(client):
+async def test_match_only_on_search_results(client):
     await _create_post(client, title="Plain", content="some body text")
     listing = (await client.get("/posts", params={"summary": "true"}, headers=AUTH)).json()
     assert all(i["match"] is None for i in listing["items"])
-    full = (await client.get("/posts", params={"search": "body", "summary": "false"}, headers=AUTH)).json()
-    assert all("match" not in i for i in full["items"])
+    full = (await client.get("/posts", params={"summary": "false"}, headers=AUTH)).json()
+    assert all(i["match"] is None for i in full["items"])
+    # A hit in the opening needs no quote: the card already shows it.
+    hit = (await client.get("/posts", params={"search": "body", "summary": "false"}, headers=AUTH)).json()
+    assert next(i for i in hit["items"] if i["title"] == "Plain")["match"] is None
+
+
+@pytest.mark.asyncio
+async def test_full_search_results_quote_a_passage_the_opening_lacks(client):
+    # The browser's cards are full posts; a search hit deep in the body used to
+    # show the note's opening, which said nothing about why it matched.
+    body = "An opening paragraph about nothing in particular. " * 20 + (
+        "\n\nThe **firmware** for the [[NAS]] gets pinned to `v2.3` here. " + "Trailing filler words. " * 20
+    )
+    await _create_post(client, title="Storage notes", content=body)
+    data = (await client.get("/posts", params={"search": "firmware"}, headers=AUTH)).json()
+    item = next(i for i in data["items"] if i["title"] == "Storage notes")
+    assert item["content"] == body
+    assert "firmware for the NAS gets pinned to v2.3" in item["match"]
+    assert "\x02" not in item["match"]
