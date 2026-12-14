@@ -260,7 +260,7 @@ const tagPills = (tags) => tags.map(t => `<span class="tag-pill" data-tag="${esc
 // so where its tags go, and let the marker open the Inbox folder.
 const INBOX = 'Inbox';
 const inboxPill = (post) => post.id !== 0 && post.folder === INBOX
-  ? `<button type="button" class="inbox-pill" title="Not filed yet: a domain tag moves it out of Inbox">${ICON_FOLDER}Inbox</button>`
+  ? `<button type="button" class="inbox-pill" title="Not filed yet: a domain tag moves it out of Inbox"><span class="inbox-face">${ICON_FOLDER}Inbox</span></button>`
   : '';
 
 async function openPostById(id, { onError, origin, pushHistory = true } = {}) {
