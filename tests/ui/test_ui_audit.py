@@ -192,11 +192,13 @@ def test_a_wrong_key_is_reported_inline_not_in_an_alert(relay_server, browser):
 
 def test_phone_grid_tiles_size_to_their_content(mobile_page, relay_server):
     """A single-column grid kept the 340px uniform tile height: a one-line post
-    became a screen-tall card of empty space."""
+    became a screen-tall card of empty space. (A saved grid view is the list on
+    a phone now; a card must still size to its content.)"""
     _api(relay_server, "/posts", {"title": f"Tiny {time.time()}", "content": "x", "tags": ["homelab"]})
+    mobile_page.evaluate("localStorage.setItem('relay-view', 'grid')")
     mobile_page.reload()
     mobile_page.locator("#newPostBtn").wait_for(state="visible")
-    mobile_page.locator("#vtGrid").click()
+    mobile_page.locator("#feed .post", has_text="Tiny").first.wait_for()
     mobile_page.wait_for_timeout(500)
     tiny = mobile_page.locator("#feed .post", has_text="Tiny").first
     assert tiny.bounding_box()["height"] < 250, tiny.bounding_box()

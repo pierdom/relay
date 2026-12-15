@@ -37,14 +37,32 @@ export const prefs = {
 
 let onViewChange = () => {};
 
-function applyViewMode() {
-  feed.classList.toggle('grid', prefs.view === 'grid');
+// What a screen can show: three columns need ≥769px (below, the layout is the
+// list — CSS on `body.view-reader`), and a phone (≤560px) gets one column, where
+// a grid is just a list with its image on top. The toggle hides what a width
+// can't show (app.css), so the active button and the feed follow the layout
+// actually on screen; the saved preference is kept and returns on a wide window.
+const NO_READER = window.matchMedia('(max-width: 768px)');
+const PHONE     = window.matchMedia('(max-width: 560px)');
+function shownView() {
+  if (prefs.view === 'reader' && NO_READER.matches) return 'list';
+  if (prefs.view === 'grid' && PHONE.matches) return 'list';
+  return prefs.view;
+}
+
+function paintView() {
+  const shown = shownView();
+  feed.classList.toggle('grid', shown === 'grid');
   // The three-column layout is CSS on this class (it falls back to the list on
   // a phone); docking the note panel is main.js's, through `onViewChange`.
   document.body.classList.toggle('view-reader', prefs.view === 'reader');
-  vtList.classList.toggle('active', prefs.view === 'list');
-  vtGrid.classList.toggle('active', prefs.view === 'grid');
-  vtReader.classList.toggle('active', prefs.view === 'reader');
+  vtList.classList.toggle('active', shown === 'list');
+  vtGrid.classList.toggle('active', shown === 'grid');
+  vtReader.classList.toggle('active', shown === 'reader');
+}
+
+function applyViewMode() {
+  paintView();
   save('relay-view', prefs.view);
   onViewChange();
 }
@@ -72,6 +90,8 @@ export function initViewPrefs(onSortChange, viewChanged) {
   vtReader.addEventListener('click', () => { prefs.view = 'reader'; applyViewMode(); });
   applyViewMode();
   onViewChange = viewChanged;
+  NO_READER.addEventListener('change', paintView);
+  PHONE.addEventListener('change', paintView);
 
   sortFieldEl.addEventListener('change', () => { prefs.sortField = sortFieldEl.value; onSortChange(); });
   sortDirEl.addEventListener('click', () => {
