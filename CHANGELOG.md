@@ -4,6 +4,15 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.39.2] — 2026-12-15
+
+### Changed
+From the same web UI review as 1.38.4:
+- **Delete moved off the feed cards.** A hovered card shows only Edit; Delete is in the opened note (post window or three-column pane), where its Undo toast already was. A red Delete on every card was heavy for a feed and one slip away from a misclick
+- **The view toggle offers only what the screen can show.** Below 769px the three-column button is gone (the view there was always the list). On a phone (≤560px) the whole toggle is gone and the feed is the list; a grid or three-column view chosen on a wider window is kept and comes back when the window is wide again
+
+---
+
 ## [1.39.1] — 2026-12-14
 
 ### Changed

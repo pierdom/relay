@@ -3142,3 +3142,15 @@ kbd {
   .search-bar :is(.sort-select, .mode-select) { max-width: none; }
   .search-bar .view-toggle { margin-left: auto; }
 }
+
+/* The view toggle offers only what the width can show. Below 769px the
+   three-column view is the list (`READER_MQ`), so its button did nothing; on a
+   phone (≤560px) the grid is one column too, so the whole toggle goes and the
+   feed is the list whatever view is saved (`view-prefs.shownView`). */
+@media (max-width: 768px) {
+  .view-toggle #vtReader { display: none; }
+  .view-toggle #vtGrid { border-radius: 0 4px 4px 0; }
+}
+@media (max-width: 560px) {
+  .search-bar .view-toggle { display: none; }
+}

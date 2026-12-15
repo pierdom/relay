@@ -27,7 +27,7 @@ import { hideLinkPreview, initLinkPreview } from './link-preview.js';
 import { closeThemeMenu, isThemeMenuOpen } from './theme.js';
 import { applySort, initViewPrefs, isDefaultSort, prefs } from './view-prefs.js';
 import { confirmLeaveEditor, dock, isDocked, isEditing, openEditor, READER_MQ, setEmpty, undock, wantsReader } from './reader.js';
-import { ICON_CHEVRON, ICON_CLOCK, ICON_FOLDER, ICON_IMAGE, ICON_PENCIL, ICON_STAR, ICON_TRASH } from './icons.js';
+import { ICON_CHEVRON, ICON_CLOCK, ICON_FOLDER, ICON_IMAGE, ICON_PENCIL, ICON_STAR } from './icons.js';
 import { cleanTag, escHtml, highlightTerms, parseTags, postName, relativeTime, sourceParts, toUtcIso } from './util.js';
 
 const LIMIT = 20;
@@ -1002,7 +1002,6 @@ function renderPost(post) {
       </div>
       <div class="post-actions">
         <button class="btn-edit" title="Edit">${ICON_PENCIL}<span class="btn-label">Edit</span></button>
-        ${post.id === 0 ? '' : `<button class="btn-delete" title="Delete">${ICON_TRASH}<span class="btn-label">Delete</span></button>`}
       </div>
     </div>`;
 
@@ -1019,10 +1018,6 @@ function renderPost(post) {
   // A broken/unauthorised thumbnail just drops the media block (text stays).
   const mediaImg = el.querySelector('.post-media img');
   if (mediaImg) mediaImg.addEventListener('error', () => el.querySelector('.post-media')?.remove());
-  el.querySelector('.btn-delete')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    deletePost(post);
-  });
   el.querySelector('.btn-edit').addEventListener('click', (e) => { e.stopPropagation(); editPost(post); });
   el._post = post;
   if (isDocked() && _modalPost?.id === post.id) el.classList.add('selected');

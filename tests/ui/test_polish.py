@@ -120,8 +120,8 @@ def test_delete_offers_undo_instead_of_asking_first(page, relay_server):
     page.reload()
     page.wait_for_timeout(800)   # /status (history on) has to land before the delete decides
     card = page.locator(f'.post[data-id="{post["id"]}"]')
-    card.hover()
-    card.locator(".btn-delete").click()
+    card.locator("a.post-title").click()   # Delete lives in the opened note, not on the card
+    page.locator("#pmDelete").click()
     card.wait_for(state="detached", timeout=10_000)
     assert dialogs == []
 

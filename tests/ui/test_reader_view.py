@@ -113,8 +113,12 @@ def test_a_mid_width_moves_the_sidebar_into_the_drawer(page):
 
 
 def test_a_phone_falls_back_to_the_list_and_the_modal(mobile_page):
+    """A three-column view saved on a wide screen is the list and modal here
+    (the toggle itself is hidden at this width)."""
     page = mobile_page
-    page.locator("#vtReader").click()
+    page.evaluate("localStorage.setItem('relay-view', 'reader')")
+    page.reload()
+    page.locator(".feed .post").first.wait_for()
     assert not page.locator("#readerPane").is_visible()
     page.locator(".feed .post:not(.master-doc)").first.click()
     page.wait_for_function("() => document.getElementById('postModal').classList.contains('open')")
