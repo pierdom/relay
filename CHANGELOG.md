@@ -4,6 +4,19 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [1.40.0] — 2026-12-16
+
+### Added
+- **Embeddings from any OpenAI-compatible endpoint** (`EMBEDDING_PROVIDER=openai`), opt-in. Semantic search can use OpenAI, a company gateway such as LiteLLM, a self-hosted vLLM/Ollama/text-embeddings-inference, or Voyage AI (Anthropic's recommended embeddings provider) instead of the in-process model, with no model held in relay's memory. Set `EMBEDDING_API_BASE`, `EMBEDDING_API_KEY`, `EMBEDDING_MODEL` and `EMBEDDING_DIMENSIONS` (required, checked on every response); optional query/document prefixes for models trained with them. Note text is sent to that endpoint — see docs/setup.md "Remote embedding provider"
+- A provider outage never blocks a write (the backfill catches up), searches fall back to keyword, busy answers are retried for writes, and after a failure calls fail at once for 60 s instead of each waiting on a timeout
+- `/status` → `embeddings.provider` and `embeddings.endpoint` (never with credentials or the URL's query); the status panels show them in place of the local model's memory rows
+
+### Changed
+- The in-process model stays the default and its existing embeddings stay valid — nothing re-embeds on upgrade. Switching provider, remote model, endpoint or a prefix re-embeds the vault
+- httpx no longer logs every outgoing request at INFO (one line per post during a remote backfill, and a URL's query can hold a key)
+
+---
+
 ## [1.39.2] — 2026-12-15
 
 ### Changed
