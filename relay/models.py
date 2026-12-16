@@ -717,8 +717,21 @@ class EmbeddingStatus(BaseModel):
     )
     available: bool = Field(description="Same as features.search.embeddings: sqlite-vec loaded and enabled")
     model: str | None = Field(description="EMBEDDING_MODEL; null when embeddings aren't available")
+    provider: str | None = Field(
+        default=None,
+        description="EMBEDDING_PROVIDER: `fastembed` (in-process) or `openai` (an OpenAI-compatible endpoint)",
+    )
+    endpoint: str | None = Field(
+        default=None,
+        description=(
+            "Where note text is sent to be embedded — the remote provider's API base, without credentials; "
+            "null for the in-process model"
+        ),
+    )
     dimension: int | None = Field(description="The configured model's vector width")
-    model_size_mb: float | None = Field(description="On-disk size of the model, from fastembed's registry")
+    model_size_mb: float | None = Field(
+        description="On-disk size of the in-process model, from fastembed's registry; null for a remote provider"
+    )
     backend_loaded: bool = Field(
         description="Whether the model is currently resident in memory, or unloaded (EMBEDDING_IDLE_UNLOAD_SECONDS)"
     )

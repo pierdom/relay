@@ -34,7 +34,7 @@ Your notes live as ordinary `.md` files on disk. Browse them in Obsidian, `grep`
 
 **MCP-native agent access.** An AI agent reads, writes, and subscribes to the same `.md` files you edit by hand: full CRUD, history, and real-time updates through the same interface the browser UI, the TUI, and Obsidian use. No separate export, no scraped copy, no second vault to keep in sync.
 
-**Semantic search, for humans and for agents.** Plain FTS5 keyword search only finds what you phrase the way the note is phrased. relay adds an optional `mode=semantic|hybrid` on top of it (chunk-level embeddings via sqlite-vec and fastembed):
+**Semantic search, for humans and for agents.** Plain FTS5 keyword search only finds what you phrase the way the note is phrased. relay adds an optional `mode=semantic|hybrid` on top of it (chunk-level embeddings via sqlite-vec, from a local fastembed model or any OpenAI-compatible embeddings endpoint):
 
 - **For you**, it finds what keyword search can't: cross-lingual queries (an Italian search finding an English note, or the reverse) and paraphrased wording. "What did we decide about the notes backend" finds a post whose title shares none of those words.
 - **For agents**, it cuts the token and round-trip cost of guessing right. An agent that doesn't know your tag taxonomy has to `list_posts`, skim summaries, follow `[[wikilinks]]`/`#id` backlinks, and iterate before it reaches the relevant post. Semantic search replaces all of that with one query, ranked by meaning.
@@ -154,7 +154,7 @@ Both run on every push and pull request via [`tests.yml`](.github/workflows/test
 ## Technologies
 
 - **Python ≥ 3.13** + **FastAPI** + **aiosqlite** (FTS5 search) + **PyYAML**
-- **sqlite-vec** + **fastembed** — semantic/hybrid search (`mode=semantic|hybrid`): chunk-level embeddings, content-addressed cache, reciprocal rank fusion. Opt-in, off by default. See [Why relay](#why-relay)
+- **sqlite-vec** + **fastembed** — semantic/hybrid search (`mode=semantic|hybrid`): chunk-level embeddings, content-addressed cache, reciprocal rank fusion. The model runs in-process, or embeddings come from an OpenAI-compatible endpoint (`EMBEDDING_PROVIDER=openai`). Opt-in, off by default. See [Why relay](#why-relay)
 - **Markdown vault** — files are source of truth; SQLite index is disposable
 - **git** — a commit per write; any post is recoverable even after deletion
 - **watchdog** — live re-index of external edits (Obsidian, nvim)

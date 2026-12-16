@@ -96,17 +96,21 @@ async def embedding_status(db: aiosqlite.Connection, posts_total: int) -> Embedd
     model: str | None = None
     dimension: int | None = None
     model_size_mb: float | None = None
+    provider: str | None = None
+    endpoint: str | None = None
     if available:
         model = settings.embedding_model
         try:
-            dimension = embedding.resolve_dim(model)
-            model_size_mb = embedding.resolve_size_mb(model)
+            provider = embedding.provider()
+            endpoint = embedding.endpoint()
+            dimension = embedding.target_dim()
+            model_size_mb = embedding.model_size_mb()
         except ValueError:
-            # EMBEDDING_MODEL isn't in fastembed's registry — init_vec already
-            # logs and disables VEC_ENABLED for this, so `available` above
-            # would already be false in the normal case; kept defensive here
-            # rather than letting /status 500 on a config that changed
-            # underneath a running process without a restart.
+            # An unknown model or provider, or an incomplete EMBEDDING_* config —
+            # init_vec already logs and disables VEC_ENABLED for this, so
+            # `available` above would already be false in the normal case; kept
+            # defensive here rather than letting /status 500 on a config that
+            # changed underneath a running process without a restart.
             pass
     posts_with_chunks, chunks_total, cache_entries = await vectors.coverage(db)
     posts_excluded = await vectors.excluded_post_count(db)
@@ -116,6 +120,8 @@ async def embedding_status(db: aiosqlite.Connection, posts_total: int) -> Embedd
         enabled=settings.embedding_enabled,
         available=available,
         model=model,
+        provider=provider,
+        endpoint=endpoint,
         dimension=dimension,
         model_size_mb=model_size_mb,
         backend_loaded=embedding.is_loaded(),
@@ -181,12 +187,13 @@ async def set_embeddings_enabled(
     _require_full_access(actor)
     if enabled:
         unusable = EmbeddingsUnavailable(
-            "sqlite-vec is not available on this relay, or EMBEDDING_MODEL is not a known fastembed model"
+            "sqlite-vec is not available on this relay, or the embedding configuration is unusable "
+            "(unknown EMBEDDING_MODEL or EMBEDDING_PROVIDER, or an incomplete EMBEDDING_* setup)"
         )
         if not database.VEC_ENABLED:
             raise unusable
         try:
-            target_dim = embedding.resolve_dim(settings.embedding_model)
+            target_dim = embedding.target_dim()
         except ValueError:
             raise unusable from None
         if await vectors.current_schema_dim(db) != target_dim:

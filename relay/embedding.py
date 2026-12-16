@@ -1,5 +1,10 @@
 """Embedding backends — a swappable seam (relay #253) so the model is a
 one-line config change, and so the default test suite never has to load one.
+
+Two providers (``EMBEDDING_PROVIDER``): ``fastembed`` runs the model in-process
+(the default), ``openai`` calls any OpenAI-compatible ``/embeddings`` endpoint
+(OpenAI, a company gateway, vLLM, Ollama, LiteLLM). ``target_dim``/``model_key``
+are the provider-neutral answers the vector store needs before any model loads.
 """
 from __future__ import annotations
 
@@ -12,6 +17,9 @@ import threading
 import time
 from pathlib import Path
 from typing import Protocol
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
 
 from .config import settings
 
@@ -67,6 +75,81 @@ def resolve_size_mb(model_id: str) -> float:
     return round(_model_entry(model_id)["size_in_GB"] * 1024, 1)
 
 
+PROVIDERS = ("fastembed", "openai")
+
+
+def provider() -> str:
+    """The configured provider, normalised. Raises ``ValueError`` for an unknown
+    one — callers treat that like an unknown fastembed model (semantic search
+    off, with a warning), never a startup failure."""
+    name = settings.embedding_provider.strip().lower()
+    if name not in PROVIDERS:
+        raise ValueError(f"Unknown EMBEDDING_PROVIDER {settings.embedding_provider!r} (expected one of {PROVIDERS})")
+    return name
+
+
+def _openai_base() -> str:
+    """``EMBEDDING_API_BASE`` checked, its path without a trailing slash. With the
+    ``openai`` provider a missing base, model or dimension is a ``ValueError``:
+    there is no registry to fill them in, and guessing a dimension would size
+    the vector table wrong."""
+    parts = urlsplit(settings.embedding_api_base.strip())
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ValueError("EMBEDDING_PROVIDER=openai needs EMBEDDING_API_BASE, e.g. https://api.openai.com/v1")
+    if not settings.embedding_model.strip():
+        raise ValueError("EMBEDDING_PROVIDER=openai needs EMBEDDING_MODEL")
+    if settings.embedding_dimensions <= 0:
+        raise ValueError("EMBEDDING_PROVIDER=openai needs EMBEDDING_DIMENSIONS (the model's vector width)")
+    return urlunsplit((parts.scheme, parts.netloc, parts.path.rstrip("/"), parts.query, ""))
+
+
+def _embeddings_url() -> str:
+    """``{base}/embeddings``, keeping a query the base carries (a gateway's
+    ``api-version=``) after the path rather than in front of it."""
+    parts = urlsplit(_openai_base())
+    return urlunsplit((parts.scheme, parts.netloc, f"{parts.path}/embeddings", parts.query, ""))
+
+
+def endpoint() -> str | None:
+    """Where note text is sent, for ``/status`` and error messages: the API base
+    without credentials or query (either may hold a key). ``None`` for the in-process provider."""
+    if provider() != "openai":
+        return None
+    parts = urlsplit(_openai_base())
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return urlunsplit((parts.scheme, host, parts.path, "", ""))
+
+
+def target_dim() -> int:
+    """The vector width the configured provider produces — sizes ``vec_chunks``
+    before any model loads or any request is made."""
+    if provider() == "openai":
+        _openai_base()
+        return settings.embedding_dimensions
+    return resolve_dim(settings.embedding_model)
+
+
+def model_key() -> str:
+    """The id embeddings are cached and tracked under (``vectors._hash``,
+    ``embedding_state``). For fastembed it is the model id, unchanged, so an
+    existing cache stays valid. For a remote provider it also names the
+    endpoint and the prefixes: the same model name behind two gateways, or
+    with a different prefix, gives different vectors, and a shared key would
+    mix them in one index."""
+    if provider() == "openai":
+        parts = (endpoint() or "", settings.embedding_model.strip(),
+                 settings.embedding_query_prefix, settings.embedding_document_prefix)
+        return "|".join(("openai", *parts))
+    return settings.embedding_model
+
+
+def model_size_mb() -> float | None:
+    """The local model's download size; ``None`` for a remote provider."""
+    return resolve_size_mb(settings.embedding_model) if provider() == "fastembed" else None
+
+
 class EmbeddingBackend(Protocol):
     dim: int
 
@@ -120,6 +203,115 @@ class FastEmbedBackend:
         return next(iter(self._model.embed([text]))).tolist()
 
 
+class EmbeddingProviderError(RuntimeError):
+    """A remote provider failed or answered something unusable. Callers already
+    treat any backend error as "embeddings unavailable right now": a write logs
+    and leaves the post to the backfill, a search answers keyword-ranked."""
+
+
+# After a failure every call fails at once for this long, so a provider outage
+# costs one timeout, not one per write, per search and per backfilled post.
+_COOLDOWN_SECONDS = 60.0
+_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
+_MAX_RETRY_WAIT = 10.0
+
+
+class OpenAIBackend:
+    """Any OpenAI-compatible ``POST {base}/embeddings``. Nothing is loaded, so
+    the memory work around fastembed (idle unload, malloc_trim) is moot here —
+    unloading just drops the instance and its HTTP client.
+
+    Documents are sent in batches of ``EMBEDDING_BATCH_SIZE`` and retried on
+    429/5xx/connection errors (honouring ``Retry-After``, capped). A query gets
+    one attempt: a search waiting on retries is worse than the keyword answer
+    it falls back to. Any failure opens a cooldown (``_COOLDOWN_SECONDS``).
+
+    The API key is sent as a bearer header and never logged or reported; an
+    error message carries the status and a short excerpt of the body only."""
+
+    def __init__(self, transport: httpx.BaseTransport | None = None) -> None:
+        self.url = _embeddings_url()
+        self.model_id = model_key()
+        self.model = settings.embedding_model.strip()
+        self.dim = settings.embedding_dimensions
+        headers = {"Content-Type": "application/json"}
+        if settings.embedding_api_key:
+            headers["Authorization"] = f"Bearer {settings.embedding_api_key}"
+        self._client = httpx.Client(
+            timeout=settings.embedding_timeout_seconds, headers=headers, transport=transport,
+        )
+        self._down_until = 0.0
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        prefix = settings.embedding_document_prefix
+        size = max(1, settings.embedding_batch_size)
+        out: list[list[float]] = []
+        for i in range(0, len(texts), size):
+            out.extend(self._embed([prefix + t for t in texts[i:i + size]], attempts=3))
+        return out
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._embed([settings.embedding_query_prefix + text], attempts=1)[0]
+
+    def _embed(self, inputs: list[str], *, attempts: int) -> list[list[float]]:
+        if not inputs:
+            return []
+        wait = self._down_until - time.monotonic()
+        if wait > 0:
+            raise EmbeddingProviderError(f"embedding provider unavailable; next try in {wait:.0f}s")
+        try:
+            vectors = self._request(inputs, attempts)
+        except EmbeddingProviderError:
+            self._down_until = time.monotonic() + _COOLDOWN_SECONDS
+            raise
+        self._down_until = 0.0
+        return vectors
+
+    def _request(self, inputs: list[str], attempts: int) -> list[list[float]]:
+        url = self.url
+        problem = "no attempt made"
+        retry_after = 0.0
+        for attempt in range(attempts):
+            if attempt:
+                time.sleep(min(_MAX_RETRY_WAIT, retry_after or 2.0 ** attempt))
+            retry_after = 0.0
+            try:
+                resp = self._client.post(url, json={"model": self.model, "input": inputs})
+            except httpx.HTTPError as exc:
+                problem = f"{type(exc).__name__} calling {endpoint()}"
+                continue
+            if resp.status_code in _RETRY_STATUSES:
+                problem = f"HTTP {resp.status_code} from {endpoint()}"
+                retry_after = _retry_after(resp)
+                continue
+            if resp.status_code >= 400:
+                raise EmbeddingProviderError(f"HTTP {resp.status_code} from {endpoint()}: {resp.text[:200]}")
+            return self._parse(resp, len(inputs))
+        raise EmbeddingProviderError(problem)
+
+    def _parse(self, resp: httpx.Response, expected: int) -> list[list[float]]:
+        try:
+            data = sorted(resp.json()["data"], key=lambda d: d.get("index", 0))
+            vectors = [[float(x) for x in d["embedding"]] for d in data]
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise EmbeddingProviderError(f"unreadable embeddings response from {endpoint()}") from exc
+        if len(vectors) != expected:
+            raise EmbeddingProviderError(f"{endpoint()} returned {len(vectors)} vectors for {expected} inputs")
+        for v in vectors:
+            if len(v) != self.dim:
+                raise EmbeddingProviderError(
+                    f"{endpoint()} returned {len(v)}-dimensional vectors; EMBEDDING_DIMENSIONS is {self.dim}"
+                )
+        return vectors
+
+
+def _retry_after(resp: httpx.Response) -> float:
+    try:
+        return max(0.0, float(resp.headers.get("Retry-After", "")))
+    except ValueError:
+        return 0.0
+
+
 class FakeBackend:
     """Deterministic hash-derived unit vectors — no model, no I/O. Covers every
     plumbing test fast and offline (relay #253's CI strategy). ``dim`` matches
@@ -149,8 +341,12 @@ _last_used: float = 0.0
 _load_lock = threading.Lock()
 
 
+def _make_backend() -> EmbeddingBackend:
+    return OpenAIBackend() if provider() == "openai" else FastEmbedBackend()
+
+
 def get_backend() -> EmbeddingBackend:
-    """Lazy singleton — constructing (and thus model-loading) ``FastEmbedBackend``
+    """Lazy singleton — constructing (and thus model-loading) the backend
     only happens on first real call. Tests monkeypatch this function directly.
 
     Records ``_last_used`` on every call (not just the first) — see
@@ -176,7 +372,7 @@ def get_backend() -> EmbeddingBackend:
         with _load_lock:
             backend = _backend
             if backend is None:
-                backend = FastEmbedBackend()
+                backend = _make_backend()
                 _backend = backend
     _last_used = time.monotonic()
     return backend
@@ -270,6 +466,8 @@ def _do_unload() -> None:
     """The actual reclaim, shared by ``unload_if_idle`` and ``force_unload``
     — only the trigger condition differs between them."""
     global _backend
+    # Never closes anything: a caller may still hold this backend mid-call
+    # (get_backend's K-9 note). A remote provider's HTTP client goes with GC.
     _backend = None
     gc.collect()
     try:

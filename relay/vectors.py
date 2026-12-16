@@ -107,8 +107,8 @@ async def init_vec(db: aiosqlite.Connection) -> bool:
         vec_chunks_exists = await _table_exists(db, "vec_chunks")
 
         if settings.embedding_enabled:
-            target_model = settings.embedding_model
-            target_dim = embedding.resolve_dim(target_model)
+            target_model = embedding.model_key()
+            target_dim = embedding.target_dim()
             async with db.execute("SELECT model_id, dim FROM embedding_state WHERE id = 1") as cur:
                 state = await cur.fetchone()
             if state is not None:
@@ -152,7 +152,11 @@ async def init_vec(db: aiosqlite.Connection) -> bool:
 
         await db.commit()
         return True
-    except (aiosqlite.Error, AttributeError, OSError, ValueError) as exc:
+    except ValueError as exc:
+        # An unknown model or provider, or an incomplete EMBEDDING_* config.
+        logger.warning("Embedding configuration unusable — semantic search disabled: %s", exc)
+        return False
+    except (aiosqlite.Error, AttributeError, OSError) as exc:
         logger.warning("sqlite-vec unavailable — semantic search disabled (%s)", exc)
         return False
 
@@ -229,13 +233,13 @@ async def _sync_post_chunks(
         return
 
     chunks = chunking.chunk_post(title, content)
-    # The configured model, not get_backend().model_id: the two are the same
-    # string (init_vec keys embedding_state on it too), but asking the backend
+    # The configured model's key (embedding.model_key, which init_vec keys
+    # embedding_state on too), never the backend's: asking the backend
     # loaded the whole model (~570MB) on every write just to hash — even when
     # every chunk was already cached and nothing got embedded (relay #198 B-14,
     # #378: nearly every load on bespin was a write). The model now loads only
     # below, when a chunk is actually missing.
-    model_id = settings.embedding_model
+    model_id = embedding.model_key()
     hashed = [(c, _hash(model_id, c.body)) for c in chunks]
 
     new_hashes = {h for _, h in hashed}
@@ -546,7 +550,7 @@ async def matched_chunks(db: aiosqlite.Connection, chunk_ids: dict[int, int], ro
         f"SELECT id, post_id, content_hash FROM chunks WHERE id IN ({placeholders})", list(chunk_ids.values())
     ) as cur:
         wanted = {r["post_id"]: r["content_hash"] for r in await cur.fetchall()}
-    model_id = settings.embedding_model
+    model_id = embedding.model_key()
     out: dict[int, tuple[str, str]] = {}
     for row in rows:
         content_hash = wanted.get(row["id"])
@@ -629,7 +633,7 @@ async def _post_centroid(db: aiosqlite.Connection, post_id: int, title: str, con
     a KNN query — or ``None`` when its stored chunks aren't exactly the ones
     ``title``/``content`` chunk into (none yet, or a sync that failed after an
     edit), so a caller never ranks against a stale version of the post."""
-    model_id = settings.embedding_model
+    model_id = embedding.model_key()
     wanted = [_hash(model_id, c.body) for c in chunking.chunk_post(title, content)]
     if not wanted:
         return None
