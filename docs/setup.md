@@ -61,6 +61,12 @@ echo "API_KEY=$(openssl rand -hex 32)" >> .env
 | `EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | fastembed model id (no `RELAY_` prefix) |
 | `EMBEDDING_THREADS` | `1` | onnxruntime threads. Embedding is sequential, so more threads mostly cost memory |
 | `EMBEDDING_IDLE_UNLOAD_SECONDS` | `300` | Unload the model after this much idle time; `0` keeps it resident |
+| `EMBEDDING_PROVIDER` | `fastembed` | `fastembed` runs the model in-process; `openai` calls an OpenAI-compatible endpoint — see [Remote embedding provider](#remote-embedding-provider) |
+| `EMBEDDING_API_BASE` | — | With `openai`: the API base, e.g. `https://api.openai.com/v1` or `http://ollama:11434/v1` |
+| `EMBEDDING_API_KEY` | — | With `openai`: sent as `Authorization: Bearer`; leave empty for a provider that needs none |
+| `EMBEDDING_DIMENSIONS` | — | With `openai`, required: the model's vector width (`text-embedding-3-small` is 1536, `nomic-embed-text` 768) |
+| `EMBEDDING_QUERY_PREFIX` · `EMBEDDING_DOCUMENT_PREFIX` | — | With `openai`: text put before a search / a note's chunk, for models trained with role prefixes (`nomic-embed-text`: `search_query: ` / `search_document: `) |
+| `EMBEDDING_BATCH_SIZE` · `EMBEDDING_TIMEOUT_SECONDS` | `64` · `30` | With `openai`: chunks per request, and the per-request timeout |
 | `SECURE_COOKIES` | `true` | `Secure` session cookie; `false` for plain HTTP |
 | `ATTACHMENT_MAX_MB` | `25` | Upload limit, all transports (413 above it) |
 | `ATTACHMENT_UPLOAD_TTL_SECONDS` | `3600` | Presigned upload slot lifetime |
@@ -99,7 +105,28 @@ echo "API_KEY=$(openssl rand -hex 32)" >> .env
 - **Transparent huge pages.** relay opts its own process out of THP at startup (visible as `THP_enabled: 0` in `/proc/<pid>/status`). On a host with THP set to `always`, huge pages made the idle floor creep up by hundreds of MB over days: the kernel rebuilt freed model memory into huge pages still charged to relay. Nothing to configure; other processes on the host are unaffected.
 - **Verify** with `/status` → `features.search.embeddings` (usable, not just configured) or the status panel's Semantic search row. `/status` → `embeddings` has the model, dimension, size and coverage.
 - **Changing `EMBEDDING_MODEL`** re-embeds the vault automatically. A different dimension rebuilds the vector schema at the next startup; either way the cache is keyed on the model id, so the backfill redoes every post.
+- **Changing provider** (or the remote model, endpoint or a prefix) re-embeds the same way: the cache key names them.
 - **At runtime:** `PATCH /embeddings` `{"enabled": bool}` toggles the feature until restart (disabling frees the model at once); `POST /embeddings/backfill` re-runs the catch-up (`?force=true` wipes the cache first). Enabling resumes against the model the on-disk schema was built for — a dimension change still needs a restart.
+
+
+### Remote embedding provider
+
+`EMBEDDING_PROVIDER=openai` sends embedding requests to any server that speaks OpenAI's `POST /embeddings`: OpenAI itself, a company gateway such as LiteLLM, or a self-hosted vLLM, Ollama or text-embeddings-inference. Nothing is loaded into relay, so the memory notes above don't apply.
+
+```dotenv
+RELAY_EMBEDDING_ENABLED=true
+EMBEDDING_PROVIDER=openai
+EMBEDDING_API_BASE=https://api.openai.com/v1
+EMBEDDING_API_KEY=sk-...
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_DIMENSIONS=1536
+```
+
+- **Note text leaves the machine.** Every chunk of every non-digest post, and every semantic or hybrid search, is sent to `EMBEDDING_API_BASE`. Choose a provider your data may go to. `/status` → `embeddings.endpoint` shows where (without credentials).
+- **`EMBEDDING_DIMENSIONS` must match the model.** It sizes the vector table, and a response of another width is refused rather than stored. A missing base, model or dimension turns semantic search off at startup with a warning naming the setting; keyword search is unaffected.
+- **Failures don't block anything.** A write whose embedding fails is saved anyway and caught up by the next backfill (`POST /embeddings/backfill`, or the next restart). A semantic or hybrid search answers keyword-ranked with `search_timing.degraded=true`. Busy answers (429, 5xx) and dropped connections are retried for writes, honouring `Retry-After`; a search tries once. After a failure, calls fail at once for 60 s, so an outage costs one timeout rather than one per request.
+- **Anthropic has no embedding model of its own**; its docs point to Voyage AI, whose API has this shape: `EMBEDDING_API_BASE=https://ai.mongodb.com/v1`, a model API key from MongoDB Atlas, `EMBEDDING_MODEL=voyage-4`, `EMBEDDING_DIMENSIONS=1024`. Voyage asks for an `input_type`, which only prepends a fixed phrase, so set the prefixes to the same phrases: `EMBEDDING_QUERY_PREFIX=Represent the query for retrieving supporting documents: ` and `EMBEDDING_DOCUMENT_PREFIX=Represent the document for retrieval: `.
+- **A query string on the base is kept** (`…/v1?api-version=…`) and credentials in the URL are sent as Basic auth; neither is shown in `/status`.
 
 ---
 

@@ -107,7 +107,9 @@ def render_status(d: dict) -> str:
         lines.append(_section("Semantic search"))
         lines += _rows([
             ("Model", str(e.get("model") or "—")),
-            ("Backend", "loaded (resident)" if e.get("backend_loaded") else "unloaded"),
+            # A remote provider has nothing resident; say where the text goes instead.
+            ("Endpoint", str(e["endpoint"])) if e.get("endpoint")
+            else ("Backend", "loaded (resident)" if e.get("backend_loaded") else "unloaded"),
             ("Coverage", f"{e.get('posts_embedded', 0)} / {e.get('posts_total', 0)} posts"
                          f" ({e.get('posts_missing', 0)} missing)"),
             ("Backfill", fmt_backfill(e.get("backfill") or {})),

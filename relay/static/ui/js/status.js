@@ -163,13 +163,20 @@ function embeddingControls(e) {
 
 function renderEmbeddings(e) {
   const wrap = document.createElement('div');
+  // A remote provider has no model in memory: where the text goes replaces the
+  // size, residency, unload and thread rows, which describe the local model.
+  const where = e.endpoint
+    ? [['Provider', 'OpenAI-compatible'], ['Endpoint', e.endpoint]]
+    : [
+      ['Model size', e.model_size_mb != null ? `${e.model_size_mb} MB` : '—'],
+      ['Backend', e.backend_loaded ? 'loaded (resident)' : 'unloaded'],
+      ['Idle unload', e.idle_unload_seconds > 0 ? `${e.idle_unload_seconds}s` : 'never'],
+      ['Threads', String(e.threads)],
+    ];
   wrap.append(smRows([
     ['Model', e.model || '—'],
     ['Dimension', e.dimension != null ? `${e.dimension}d` : '—'],
-    ['Model size', e.model_size_mb != null ? `${e.model_size_mb} MB` : '—'],
-    ['Backend', e.backend_loaded ? 'loaded (resident)' : 'unloaded'],
-    ['Idle unload', e.idle_unload_seconds > 0 ? `${e.idle_unload_seconds}s` : 'never'],
-    ['Threads', String(e.threads)],
+    ...where,
     ['Coverage', `${e.posts_embedded} / ${e.posts_total} posts (${e.posts_missing} missing)`],
     ['Chunks', String(e.chunks_total)],
     ['Cache entries', String(e.cache_entries)],

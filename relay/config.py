@@ -215,6 +215,24 @@ class Settings(BaseSettings):
     # cost of a several-second reload on the next search/write. 0 disables
     # (never unload, previous always-resident behavior).
     embedding_idle_unload_seconds: int = 300
+    # Where vectors come from (relay.embedding): `fastembed` runs the model above
+    # in-process; `openai` calls any OpenAI-compatible `POST {base}/embeddings`
+    # (OpenAI, a company gateway, vLLM, Ollama, LiteLLM) and sends note text
+    # there. With `openai`, EMBEDDING_MODEL names the remote model and
+    # EMBEDDING_DIMENSIONS its vector width — it sizes the vector table and every
+    # response is checked against it. A missing piece or unknown provider turns
+    # semantic search off with a warning, like an unknown fastembed model.
+    embedding_provider: str = "fastembed"
+    embedding_api_base: str = ""
+    embedding_api_key: str = ""
+    embedding_dimensions: int = 0
+    # Some models are trained with role prefixes (nomic-embed-text:
+    # "search_query: " / "search_document: "); remote provider only — fastembed
+    # applies e5's itself. Part of the cache key, so changing one re-embeds.
+    embedding_query_prefix: str = ""
+    embedding_document_prefix: str = ""
+    embedding_batch_size: int = 64
+    embedding_timeout_seconds: float = 30.0
     # The vault's domain tags — one folder each — and the series/type tags that
     # route a post without a domain tag (folders.py). Comma-separated; a domain
     # is `tag` or `tag:Folder` (default: the tag capitalised), a fallback

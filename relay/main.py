@@ -41,6 +41,10 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
+# httpx logs every request URL at INFO: one line per post during an embedding
+# backfill through a remote provider, and a URL's query can carry a key (a
+# gateway's `?api-key=`, a source_url's token). relay logs its own failures.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 # Before anything can load the embedding model — see the function's docstring.
 embedding.disable_transparent_huge_pages()
