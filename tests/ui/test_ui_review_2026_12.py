@@ -151,6 +151,8 @@ def test_the_status_panel_breaks_the_vault_path_at_slashes(relay_server, seed, b
     context, page = _logged_in(relay_server, browser, viewport={"width": 1280, "height": 900})
     try:
         page.locator("#statusBtn").click()
+        page.locator("#smBody .sm-feat").first.wait_for()
+        page.locator("#smTabVault").click()
         dd = page.locator("#smBody dt", has_text="Path").locator("xpath=following-sibling::dd[1]")
         dd.wait_for()
         assert dd.locator("wbr").count() >= 2

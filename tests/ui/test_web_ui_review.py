@@ -97,15 +97,19 @@ def test_status_lists_recent_changes_and_opens_them(page, relay_server):
     page.reload()   # the link index decides which rows are links
     page.locator("#newPostBtn").wait_for()
     page.locator("#statusBtn").click()
+    page.locator("#smTabActivity").click()
     row = page.locator(".sm-act", has_text=title).first
     row.wait_for(timeout=10_000)
     assert "created by claude-code" in row.locator(".sm-act-meta").inner_text()
     row.locator("button.sm-act-title").click()
     page.locator("#postModal.open").wait_for()
     assert page.locator("#pmTitle").inner_text() == title
-    assert page.locator("#pmBack").inner_text() == "← Status"
+    assert page.locator("#pmBack").inner_text() == "← Activity"
     page.locator("#pmBack").click()
     page.locator("#statusModal.open").wait_for()
+    # Back to the tab the post was opened from, not the panel's first tab.
+    page.locator(".sm-act").first.wait_for(timeout=10_000)
+    assert page.locator("#smTabActivity").get_attribute("aria-selected") == "true"
 
 
 def test_a_deleted_post_in_activity_is_named_but_not_a_link(page, relay_server):
@@ -115,6 +119,7 @@ def test_a_deleted_post_in_activity_is_named_but_not_a_link(page, relay_server):
     page.reload()
     page.locator("#newPostBtn").wait_for()
     page.locator("#statusBtn").click()
+    page.locator("#smTabActivity").click()
     deleted = page.locator(".sm-act", has_text="deleted by apikey").filter(has_text=title)
     deleted.wait_for(timeout=10_000)
     assert deleted.locator("button").count() == 0

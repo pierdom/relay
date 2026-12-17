@@ -442,11 +442,12 @@ let openPost = () => {};
 /** main.js supplies how the activity list opens a post. */
 export function initStatus(hooks) { openPost = hooks.openPost; }
 
-/** Open the panel; it always opens on Overview. */
-export async function openStatusModal() {
+/** Open the panel, on Overview unless told otherwise — a post opened from the
+ * Activity tab comes back to Activity. */
+export async function openStatusModal(tab = 'overview') {
   statusModal.classList.add('open');
   current = null;
-  activeTab = 'overview';
+  activeTab = typeof tab === 'string' && tab in TAB_RENDERERS ? tab : 'overview';
   selectTabButton(activeTab);
   smVersion.textContent = '';
   smBody.replaceChildren(note('loading…'));

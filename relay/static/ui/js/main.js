@@ -672,13 +672,13 @@ initLint({
     refreshLinks();
   },
 });
-// The status panel's activity list: a post opens over the feed, and its
-// "← Status" breadcrumb goes back to the panel.
+// The Relay panel's activity list: a post opens over the feed, and its
+// "← Activity" breadcrumb goes back to the panel's Activity tab.
 initStatus({
   openPost: id => {
     closeStatusModal();
     openPostById(id, {
-      origin: { label: 'Status', onBack: openStatusModal },
+      origin: { label: 'Activity', onBack: () => openStatusModal('activity') },
       onError: e => showToast(`Couldn’t open post #${id}: ${e.message}`, { error: true }),
     });
   },
