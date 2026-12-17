@@ -480,3 +480,12 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# What the process started with, for the read-only configuration view
+# (``config_view``): which settings were given a value (from the environment or
+# ``.env``) rather than left at their default, and the values themselves, so a
+# setting changed at runtime (``PATCH /embeddings`` flips ``embedding_enabled``)
+# can be told apart from what ``.env`` says. Taken once, here, before anything
+# can mutate ``settings``.
+STARTUP_FIELDS_SET: frozenset[str] = frozenset(settings.model_fields_set)
+STARTUP_VALUES: dict[str, object] = settings.model_dump()

@@ -451,6 +451,14 @@ def get_status_report() -> dict:
     return resp.json()
 
 
+def get_config() -> dict:
+    """GET /config: {groups: [{name, settings: [{name, value, default, secret,
+    is_set, source, changed_at_runtime}]}]}. Full access only (403 otherwise)."""
+    resp = requests.get(f"{_base()}/config", headers=_headers(), timeout=10)
+    resp.raise_for_status()
+    return resp.json()
+
+
 def list_changes(limit: int = 12) -> list[dict]:
     """Recent vault changes, newest first: {seq, id, title, action, when, sha, author}."""
     resp = requests.get(f"{_base()}/changes", headers=_headers(), params={"limit": limit}, timeout=10)

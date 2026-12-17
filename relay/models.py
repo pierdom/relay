@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -788,6 +789,32 @@ class EmbeddingStatus(BaseModel):
         description="Rows in the embedding cache; can exceed chunks_total (old model/deleted-post rows aren't pruned)"
     )
     backfill: EmbeddingBackfillStatus
+
+
+class ConfigSetting(BaseModel):
+    """One server setting in ``GET /config``. A secret's ``value`` and ``default``
+    are always null — only ``is_set`` says whether it has one; ``RELAY_API_KEYS``
+    reports its key names, never the keys."""
+    name: str = Field(description="The environment variable it is read from")
+    value: str | int | float | bool | None
+    default: str | int | float | bool | None
+    secret: bool
+    is_set: bool
+    source: Literal["env", "default"] = Field(
+        description="env: given a value by the environment or .env at startup; default: left at relay's default"
+    )
+    changed_at_runtime: bool = Field(
+        description="Differs from what the process started with (PATCH /embeddings); a restart reverts it"
+    )
+
+
+class ConfigGroup(BaseModel):
+    name: str
+    settings: list[ConfigSetting]
+
+
+class ConfigResponse(BaseModel):
+    groups: list[ConfigGroup]
 
 
 class StatusResponse(BaseModel):
