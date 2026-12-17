@@ -1,6 +1,8 @@
-/* Status / about panel.
+/* The Relay panel (the header's status button).
  *
- * Surfaces GET /status. The counts are incidental; the point is the health block,
+ * Three tabs over one body: Overview (health, access, server, semantic search),
+ * Activity (recent changes, recovery) and Vault (counts, lint). It surfaces
+ * GET /status. The counts are incidental; the point is the health block,
  * which reports what is *working* — relay can quietly lose vault history (no git),
  * full-text search (no FTS5), or external-edit pickup (watcher off), and none of
  * that is otherwise visible from the browser.
@@ -42,6 +44,13 @@ const statusModal = document.getElementById('statusModal');
 const statusBtn = document.getElementById('statusBtn');
 const smBody = document.getElementById('smBody');
 const smVersion = document.getElementById('smVersion');
+const smTabs = [...document.querySelectorAll('#smTabs .sm-tab')];
+
+// The /status the open panel was built from: switching tabs re-renders from it
+// rather than fetching again. Activity and Vault fetch their own lists (changes,
+// deleted posts, lint) each time they are shown, so they are never stale.
+let current = null;
+let activeTab = 'overview';
 
 
 // Built with textContent throughout — no innerHTML for server-provided values
@@ -197,7 +206,7 @@ const ACTIONS = {
 function renderActivity() {
   const list = el('ul', 'sm-activity');
   list.append(el('li', 'sm-act-note', 'Loading…'));
-  apiFetch('/changes?limit=12').then(({ items }) => {
+  apiFetch('/changes?limit=25').then(({ items }) => {
     if (!items.length) { list.replaceChildren(el('li', 'sm-act-note', 'Nothing changed yet.')); return; }
     list.replaceChildren(...items.map(c => {
       const row = el('li', 'sm-act');
@@ -303,7 +312,7 @@ function renderLintSummary() {
  * a modal that changes size as you navigate inside it is the jump the history
  * panel's fixed height exists to prevent. */
 function showDeleted() {
-  renderDeleted(smBody, { onBack: openStatusModal });
+  renderDeleted(smBody, { onBack: () => showTab('activity') });
 }
 
 /* Always shown, even for full access — the panel should never have a
@@ -325,10 +334,7 @@ function renderAccess(caller) {
   ]));
 }
 
-function renderStatus(d) {
-  smVersion.textContent = d.version;
-  smBody.innerHTML = '';
-
+function renderOverview(d) {
   const health = el('div', 'sm-rows sm-health');
   const h = d.features.history;
   health.appendChild(smFeature(
@@ -360,6 +366,25 @@ function renderStatus(d) {
   if (access) smBody.appendChild(access);
   if (e.enabled) smBody.appendChild(renderEmbeddings(e));
 
+  smBody.appendChild(smSection('Server', smRows([
+    ['Uptime', fmtUptime(d.uptime_seconds)],
+    ['Started', d.started_at || '—'],
+    ['Live clients', String(d.sse_clients)],
+    ['OIDC login', d.features.auth.oidc ? 'enabled' : 'off'],
+    ['MCP OAuth', d.features.auth.mcp_oauth ? 'enabled' : 'off'],
+  ])));
+}
+
+/* Who changed what, then what can be brought back. Recovery stays last: the
+ * rest reports, it acts, and it should be reached on purpose. With history off
+ * there is no changelog and nothing to recover, and the tab says so. */
+function renderActivityTab(d) {
+  const works = d.features.history.effective;
+  if (works) smBody.appendChild(renderActivity());
+  smBody.appendChild(renderRecovery(works));
+}
+
+function renderVaultTab(d) {
   const v = d.vault;
   smBody.appendChild(smSection('Vault', smRows([
     ['Path', pathNode(v.path)],
@@ -368,32 +393,61 @@ function renderStatus(d) {
     ['Folders', String(v.folders)],
     ['Attachments', `${v.attachments} (${fmtBytes(v.attachment_bytes)})`],
   ])));
-
-  smBody.appendChild(smSection('Server', smRows([
-    ['Uptime', fmtUptime(d.uptime_seconds)],
-    ['Started', d.started_at || '—'],
-    ['Live clients', String(d.sse_clients)],
-    ['OIDC login', d.features.auth.oidc ? 'enabled' : 'off'],
-    ['MCP OAuth', d.features.auth.mcp_oauth ? 'enabled' : 'off'],
-  ])));
-
   smBody.appendChild(renderLintSummary());
-  if (h.effective) smBody.appendChild(renderActivity());
-
-  // Last, and deliberately so. Health/Vault/Server are what you open this panel
-  // *for*; recovery is the one section that acts rather than reports, and it is
-  // reached on purpose rather than stumbled into. It still belongs in this panel
-  // because Health above it is what decides whether recovery is possible at all.
-  smBody.appendChild(renderRecovery(h.effective));
 }
+
+const TAB_RENDERERS = { overview: renderOverview, activity: renderActivityTab, vault: renderVaultTab };
+
+function selectTabButton(name) {
+  for (const b of smTabs) {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  const btn = smTabs.find(b => b.dataset.tab === name);
+  if (btn) smBody.setAttribute('aria-labelledby', btn.id);
+}
+
+/** Show one tab of the open panel, from the /status it was built from. */
+function showTab(name) {
+  activeTab = name;
+  selectTabButton(name);
+  if (!current) return;
+  smBody.replaceChildren();
+  smBody.scrollTop = 0;
+  TAB_RENDERERS[name](current);
+}
+
+function renderStatus(d) {
+  current = d;
+  smVersion.textContent = d.version;
+  showTab(activeTab);
+}
+
+for (const b of smTabs) b.addEventListener('click', () => showTab(b.dataset.tab));
+// Arrow keys move between tabs (the WAI-ARIA tabs pattern); Tab leaves the strip.
+document.getElementById('smTabs').addEventListener('keydown', ev => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+  const i = smTabs.indexOf(document.activeElement);
+  if (!step || i < 0) return;
+  ev.preventDefault();
+  const next = smTabs[(i + step + smTabs.length) % smTabs.length];
+  next.focus();
+  showTab(next.dataset.tab);
+});
 
 let openPost = () => {};
 
 /** main.js supplies how the activity list opens a post. */
 export function initStatus(hooks) { openPost = hooks.openPost; }
 
+/** Open the panel; it always opens on Overview. */
 export async function openStatusModal() {
   statusModal.classList.add('open');
+  current = null;
+  activeTab = 'overview';
+  selectTabButton(activeTab);
   smVersion.textContent = '';
   smBody.replaceChildren(note('loading…'));
   try {
@@ -406,6 +460,7 @@ export async function openStatusModal() {
 export function closeStatusModal() {
   statusModal.classList.remove('open');
   smBody.innerHTML = '';
+  current = null;
 }
 
 export function isStatusOpen() {

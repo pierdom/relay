@@ -77,7 +77,7 @@
       </button>
       <div class="theme-menu" id="themeMenu" role="menu" aria-label="Theme"></div>
     </div>
-    <button class="icon-btn" id="statusBtn" aria-label="Server status" title="Server status">
+    <button class="icon-btn" id="statusBtn" aria-label="Relay: status, activity, vault" title="Relay: status, activity, vault">
       <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
         <circle cx="8" cy="8" r="6.4"/><path d="M8 7.3v3.9"/>
         <circle cx="8" cy="4.9" r=".85" fill="currentColor" stroke="none"/>
@@ -260,7 +260,12 @@
       <span class="sm-version" id="smVersion"></span>
       <button class="sm-close" id="smClose" aria-label="Close">&times;</button>
     </div>
-    <div class="sm-body" id="smBody"></div>
+    <div class="sm-tabs" id="smTabs" role="tablist" aria-label="Relay panel">
+      <button class="sm-tab active" id="smTabOverview" data-tab="overview" role="tab" aria-selected="true" aria-controls="smBody">Overview</button>
+      <button class="sm-tab" id="smTabActivity" data-tab="activity" role="tab" aria-selected="false" aria-controls="smBody" tabindex="-1">Activity</button>
+      <button class="sm-tab" id="smTabVault" data-tab="vault" role="tab" aria-selected="false" aria-controls="smBody" tabindex="-1">Vault</button>
+    </div>
+    <div class="sm-body" id="smBody" role="tabpanel"></div>
   </div>
 </div>
 
