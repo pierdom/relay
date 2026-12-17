@@ -4,7 +4,7 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
-## [Unreleased]
+## [1.41.0] — 2026-12-17
 
 ### Added
 - **Refile posts into the folder their tags call for** — `POST /folders/refile` and the MCP tool `refile_posts`. Relay files a post only when it is created, so after a new domain in `RELAY_DOMAINS` or a retag, existing posts stayed where they were. A dry run by default (it lists the moves); `dry_run=false` makes them, `ids` limits the run. A move keeps the post's id, title, links, content and `updated_at`, takes its own attachments along and is one history commit; a post whose name is already taken in the target folder is reported as `blocked` and left alone. Full-access keys only
