@@ -50,7 +50,7 @@ from .posts import (
     update_post,
 )
 from .revisions import get_post_history, get_post_revision, list_deleted_posts, restore_post
-from .tags import list_folders, list_tags, rename_tag, set_tag_config
+from .tags import list_folders, list_tags, refile_posts, rename_tag, set_tag_config
 
 __all__ = [
     "AttachmentError", "AttachmentSourceError", "ConcurrentModification", "EditNoChange", "EditTextNotFound",
@@ -61,5 +61,5 @@ __all__ = [
     "_RANKED_POOL_CAP", "append_post", "create_post", "delete_post", "edit_post", "get_backlinks", "get_post",
     "get_related", "link_index", "list_posts", "update_post",
     "get_post_history", "get_post_revision", "list_deleted_posts", "restore_post",
-    "list_folders", "list_tags", "rename_tag", "set_tag_config",
+    "list_folders", "list_tags", "refile_posts", "rename_tag", "set_tag_config",
 ]

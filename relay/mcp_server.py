@@ -981,6 +981,25 @@ async def rename_tag(tag: str, new_name: str) -> dict:
 
 @_tool(
     description=(
+        "Refile posts: move each into the folder its tags call for now — the folder of the post's first "
+        "domain tag (in the post's own tag order), else a series fallback, else Inbox. Relay files "
+        "a post only when it is created and never moves it afterwards, so use this after a "
+        "taxonomy change (a new domain) or a retag. A dry run by default: it lists the moves; call "
+        "again with dry_run=false to make them. ids limits it to those posts; omitted means the "
+        "whole vault. A move keeps the post's id, title, links and content; its own attachments go "
+        "with it. A post whose name is already taken in the target folder is listed as blocked and "
+        "left in place. Needs a full-access key."
+    ),
+    tags={"write"},
+)
+async def refile_posts(ids: list[int] | None = None, dry_run: bool = True) -> dict:
+    async with _db() as db:
+        result = await service.refile_posts(db, ids, dry_run=dry_run, actor=_current_actor())
+    return result.model_dump()
+
+
+@_tool(
+    description=(
         "Restore a post to an earlier revision, recreating it if it was deleted. Pass a "
         "sha from get_post_history. The restore is itself recorded in history, so it can "
         "be undone the same way. Use this to undo a bad overwrite rather than "

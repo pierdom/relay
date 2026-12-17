@@ -29,6 +29,7 @@ Every endpoint needs `Authorization: Bearer <API_KEY>`; the browser UI may use i
 | GET | `/links` | `(id, title)` index for resolving `[[Title]]` |
 | GET | `/lint` | Vault checked against #0's rules (tags, Inbox, links/embeds, H1, stale hub/plan, backlinks, tag configs, zero chunks, #0's post count). #0 is exempt from all but the link checks |
 | GET | `/folders` | First-level folders with post counts |
+| POST | `/folders/refile` | `{"ids"?, "dry_run"=true}` — move posts into the folder their tags call for now (after a new domain or a retag). Returns `{dry_run, moves, blocked, checked}`, each move `{id, title, from_folder, to_folder}`. Full access only |
 | GET | `/tags` | Tags with post counts and each tag's `ttl_hours`/`expires_at`/`keep_last` (`null` when unset) |
 | POST | `/tags/{tag}/config` | Per-tag expiry and retention — see [Tags](#tags) |
 | PATCH | `/tags/{tag}` | `{"new_name"}` — rename across all posts |

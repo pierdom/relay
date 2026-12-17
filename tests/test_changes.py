@@ -295,6 +295,21 @@ async def test_tag_rename_records_one_row_per_affected_post(client):
 
 
 @pytest.mark.asyncio
+async def test_a_refile_records_one_refile_row_per_moved_post(client):
+    a = await _create(client, "Moved", tags=("dev",))
+    await client.patch(f"/posts/{a['id']}", json={"tags": ["music"]}, headers=AUTH)
+    r = await client.post("/folders/refile", json={"dry_run": False}, headers=AUTH)
+    assert r.status_code == 200 and len(r.json()["moves"]) == 1
+
+    db = await _db()
+    rows = await _all_rows(db)
+    await db.close()
+    refiled = [r for r in rows if r["action"] == "refile"]
+    assert [(r["post_id"], r["title"]) for r in refiled] == [(a["id"], "Moved")]
+    assert not [r for r in rows if r["action"] == "other"]
+
+
+@pytest.mark.asyncio
 async def test_external_edit_and_delete_are_recorded(client):
     from relay import watcher
 

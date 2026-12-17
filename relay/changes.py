@@ -83,6 +83,8 @@ def _classify_action(message: str, status: str) -> str | None:
         return matched.group(1)
     if message.startswith("tag rename:"):
         return "tag_rename"
+    if message.startswith("refile:"):
+        return "refile"
     if message.startswith("external"):
         return "external_delete" if status == "D" else "external_edit"
     # Defensive, not expected: a future write path added a history.commit()

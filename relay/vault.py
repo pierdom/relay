@@ -260,6 +260,33 @@ def write_file(
     return new_path
 
 
+def move_file(old_path: Path, folder: str) -> Path:
+    """Move a post's file, unchanged, into first-level ``folder`` (``""`` = the
+    vault root) under the same name; returns the new path. The bytes are not
+    rewritten, so front-matter a human formatted stays as it was. Raises
+    ``FileExistsError`` when the name is taken there — a suffixed name would
+    be a rename, breaking ``[[Title]]`` links (check ``move_target_free``
+    first). Recorded for watcher suppression like any write."""
+    old_path = _inside_vault(old_path)
+    target_dir = vault_dir() / folder if folder else vault_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    new_path = _inside_vault(target_dir) / old_path.name
+    if new_path == old_path:
+        return old_path
+    if new_path.exists():
+        raise FileExistsError(new_path)
+    note_write(new_path, old_path.read_text(encoding="utf-8"))
+    os.replace(old_path, new_path)
+    note_delete(old_path)
+    return new_path
+
+
+def move_target_free(relpath: str, folder: str) -> bool:
+    """Whether ``folder`` has no file named like the post at ``relpath``."""
+    name = Path(relpath).name
+    return not (vault_dir() / folder / name if folder else vault_dir() / name).exists()
+
+
 def delete_file(path: Path) -> None:
     try:
         os.unlink(path)
@@ -430,6 +457,9 @@ def move_attachment(from_folder: str, to_folder: str, name: str) -> bool:
         return False
     dst_dir.mkdir(parents=True, exist_ok=True)
     os.replace(src, dst)
+    # A new folder's first attachment creates its assets/ dir, which the cached
+    # dir list doesn't know: without this the moved file didn't resolve.
+    invalidate_assets_cache()
     return True
 
 

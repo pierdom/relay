@@ -5,13 +5,15 @@ from collections import Counter
 
 import aiosqlite
 
-from .. import changes, database, events, history, vault
-from ..errors import InvalidTag
+from .. import changes, database, events, folders, history, vault
+from ..errors import InvalidTag, PostNotFound
 from ..identity import Actor
 from ..models import (
     FolderCount,
     FolderListResponse,
     PostResponse,
+    RefileMove,
+    RefileResponse,
     TagConfigCreate,
     TagConfigResponse,
     TagCount,
@@ -21,6 +23,7 @@ from ..models import (
     tags_from_sentinel,
 )
 from ._common import _fetch, _require_full_access
+from .attachments import relocate_note_attachments
 
 # ── Tags ──────────────────────────────────────────────────────────────────────
 
@@ -38,6 +41,79 @@ async def list_folders(db: aiosqlite.Connection) -> FolderListResponse:
         folders=[FolderCount(folder=f, count=c) for f, c in sorted(counter.items())]
     )
 
+
+
+def _misfiled(rows) -> tuple[list[RefileMove], list[RefileMove]]:
+    """Posts whose file is not in the folder their tags call for now: those that
+    can move, and those blocked by a file of the same name already there."""
+    moves: list[RefileMove] = []
+    blocked: list[RefileMove] = []
+    for row in rows:
+        here = folders.folder_of(row["path"])
+        wanted = folders.folder_for(row["id"], tags_from_sentinel(row["tags"]))
+        if here != wanted:
+            move = RefileMove(id=row["id"], title=row["title"], from_folder=here, to_folder=wanted)
+            (moves if vault.move_target_free(row["path"], wanted) else blocked).append(move)
+    return moves, blocked
+
+
+async def refile_posts(
+    db: aiosqlite.Connection,
+    ids: list[int] | None = None,
+    *,
+    dry_run: bool = True,
+    actor: Actor | None = None,
+) -> RefileResponse:
+    """Move posts into the folder their tags call for now (``folders.folder_for``:
+    the first domain tag's, else a fallback, else Inbox) — the explicit,
+    on-demand counterpart of filing at creation, for after a taxonomy change
+    or a retag. Relay never does this by itself: real folders are human-owned.
+
+    ``ids`` limits it to those posts (unknown ids are a 404 before anything
+    moves); none means the whole vault. The master document stays at the root.
+    A move is a plain file move under the same name: front-matter,
+    ``updated_at`` and ``updated_by`` are untouched (a post whose name is taken
+    in the target folder is reported as ``blocked``, never renamed), and the
+    post's own attachments (embedded by no other post) follow it. One history
+    commit for the whole run.
+
+    Full access only: it can move any post anywhere a domain points, so a
+    tag-scoped key could empty folders outside its tags."""
+    _require_full_access(actor)
+    wanted_ids = sorted(set(ids)) if ids is not None else None
+    async with vault.write_lock:
+        params: tuple[int, ...] = ()
+        if wanted_ids is None:
+            sql = "SELECT * FROM posts WHERE id != 0 ORDER BY id"
+        else:
+            marks = ",".join("?" * len(wanted_ids))
+            sql, params = f"SELECT * FROM posts WHERE id IN ({marks}) ORDER BY id", tuple(wanted_ids)
+        async with db.execute(sql, params) as cur:
+            rows = await cur.fetchall()
+        if wanted_ids is not None:
+            missing = sorted(set(wanted_ids) - {r["id"] for r in rows})
+            if missing:
+                raise PostNotFound(f"Post #{missing[0]} not found")
+        rows = [r for r in rows if r["id"] != 0]
+        moves, blocked = _misfiled(rows)
+        if dry_run or not moves:
+            return RefileResponse(dry_run=dry_run, moves=moves, blocked=blocked, checked=len(rows))
+        by_id = {r["id"]: r for r in rows}
+        for move in moves:
+            row = by_id[move.id]
+            new_path = vault.move_file(vault.abspath(row["path"]), move.to_folder)
+            await db.execute("UPDATE posts SET path = ? WHERE id = ?", (vault.relpath(new_path), move.id))
+            await relocate_note_attachments(db, row["content"], move.from_folder, move.to_folder, move.id)
+        await db.commit()
+        # K-2: commit while still holding `write_lock` — see posts.create_post.
+        await history.commit(
+            f"refile: {len(moves)} post(s)", author=actor.git_author if actor else None
+        )
+    seqs = await changes.record_latest(db, post_ids=tuple(m.id for m in moves))
+    for move in moves:
+        post = PostResponse.from_row(await _fetch(db, move.id))
+        await events.publish(post.model_dump(), seq=seqs.get(move.id))
+    return RefileResponse(dry_run=False, moves=moves, blocked=blocked, checked=len(rows))
 
 async def list_tags(db: aiosqlite.Connection) -> TagListResponse:
     async with db.execute("SELECT tags FROM posts WHERE tags != ''") as cur:
