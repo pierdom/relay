@@ -4,7 +4,7 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
-## [Unreleased]
+## [1.42.0] — 2026-12-17
 
 ### Added
 - **A read-only view of the configuration** — the Relay panel's new Configuration tab, and `GET /config`. Every server setting, by group (vault organisation, features, semantic search, attachments, API keys, browser sign-in, MCP), with its value, whether it came from `.env` or is relay's default, the default it replaced, and a mark on a value changed at runtime (the semantic-search switch). Secrets show only as set or not set; `RELAY_API_KEYS` shows key names, never keys. Full-access keys only. Semantic search's details and controls moved here from Overview. The terminal UI's `I` panel has the same tab
