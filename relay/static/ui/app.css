@@ -2479,6 +2479,20 @@ a.post-title { text-decoration: none; }
    never makes it jump — the same reason the history panel has a fixed height. */
 .sm-tabs { display: flex; gap: 4px; padding: 12px 20px 0; flex-shrink: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 #statusModal .sm-inner { height: min(680px, 92vh); }
+/* Configuration rows are stacked, not the label/value grid: the variable names
+   are up to 32 characters, wider than the grid's label column. */
+.sm-conf-intro { font-size: 12px; color: var(--muted); }
+.sm-conf-groups { display: flex; flex-direction: column; gap: 18px; }
+.sm-conf-list { display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; }
+.sm-conf { min-width: 0; }
+.sm-conf-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.sm-conf-name { color: var(--muted); }
+.sm-conf-src { font-size: 11px; color: var(--muted); }
+.sm-conf-src.env { color: var(--accent); }
+.sm-conf-src.runtime { color: var(--red); }
+.sm-conf-value { color: var(--text); overflow-wrap: break-word; margin-top: 2px; }
+.sm-conf-value.muted, .sm-conf-default { color: var(--muted); }
+.sm-conf-default { font-size: 11px; overflow-wrap: break-word; margin-top: 1px; }
 .sm-name { font-size: 15px; font-weight: 600; color: var(--text); }
 .sm-version { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .sm-body {

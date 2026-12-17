@@ -6,8 +6,11 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ## [Unreleased]
 
+### Added
+- **A read-only view of the configuration** — the Relay panel's new Configuration tab, and `GET /config`. Every server setting, by group (vault organisation, features, semantic search, attachments, API keys, browser sign-in, MCP), with its value, whether it came from `.env` or is relay's default, the default it replaced, and a mark on a value changed at runtime (the semantic-search switch). Secrets show only as set or not set; `RELAY_API_KEYS` shows key names, never keys. Full-access keys only. Semantic search's details and controls moved here from Overview. The terminal UI's `I` panel has the same tab
+
 ### Changed
-- **The status panel is now the Relay panel, in three tabs**: Overview (health, access, semantic search, server), Activity (recent changes, now the last 25, and recovery) and Vault (the vault's counts and the lint). One long column had grown to eight sections; the tabs make room for a Configuration tab next. It opens on Overview, keeps one height across tabs, and arrow keys move between them. The terminal UI's `I` panel has the same tabs
+- **The status panel is now the Relay panel, in tabs**: Overview (health, access, server), Activity (recent changes, now the last 25, and recovery), Vault (the vault's counts and the lint) and Configuration (above). One long column had grown to eight sections. It opens on Overview, keeps one height across tabs, and arrow keys move between them. The terminal UI's `I` panel has the same tabs
 
 ---
 

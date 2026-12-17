@@ -123,6 +123,18 @@ def test_read_only_key_status_panel_shows_read_only(scoped_relay_server, browser
         context.close()
 
 
+def test_read_only_key_is_told_the_configuration_is_full_access_only(scoped_relay_server, browser):
+    context, page = _login_as(scoped_relay_server, browser, RO_KEY)
+    try:
+        page.locator("#statusBtn").click()
+        page.get_by_text("Read-only").wait_for(timeout=10_000)
+        page.locator("#smTabConfig").click()
+        page.get_by_text("shown to full-access keys only").wait_for(timeout=10_000)
+        assert page.locator(".sm-conf").count() == 0
+    finally:
+        context.close()
+
+
 def test_tag_scoped_key_gates_compose_publish_live(scoped_relay_server, browser):
     context, page = _login_as(scoped_relay_server, browser, NEWS_KEY)
     try:

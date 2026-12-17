@@ -116,9 +116,9 @@ def test_arrow_keys_move_between_tabs_and_the_panel_reopens_on_overview(page):
     page.locator("#smBrowseDeleted").wait_for(timeout=10_000)
     assert page.evaluate("document.activeElement.id") == "smTabActivity"
     page.keyboard.press("ArrowLeft")
-    page.keyboard.press("ArrowLeft")
-    page.get_by_text("Browse issues →").wait_for(timeout=10_000)
-    assert page.evaluate("document.activeElement.id") == "smTabVault"
+    page.keyboard.press("ArrowLeft")   # wraps past Overview to the last tab
+    page.locator(".sm-conf").first.wait_for(timeout=10_000)
+    assert page.evaluate("document.activeElement.id") == "smTabConfig"
     page.keyboard.press("Escape")
     page.locator("#statusModal.open").wait_for(state="detached", timeout=5_000)
     page.locator("#statusBtn").click()

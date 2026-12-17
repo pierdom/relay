@@ -17,7 +17,14 @@ from relay_tui import app as tui_app
 from relay_tui.render import preview_line
 from relay_tui.theme import is_dark
 from relay_tui.widgets.lint import LintModal, rule_options
-from relay_tui.widgets.status import StatusModal, fmt_uptime, lint_line, render_status, render_vault
+from relay_tui.widgets.status import (
+    StatusModal,
+    fmt_uptime,
+    lint_line,
+    render_config,
+    render_status,
+    render_vault,
+)
 
 from .test_tui_reader import WIDE, FakeApi, _pane_title, _settle
 
@@ -97,6 +104,32 @@ def test_the_status_report_reads_like_the_browsers():
     assert fmt_uptime(59) == "59s" and fmt_uptime(3700) == "1h 1m"
 
 
+CONFIG = {"groups": [
+    {"name": "Vault organisation", "settings": [
+        {"name": "RELAY_DOMAINS", "value": "homelab,olimar", "default": "homelab", "secret": False,
+         "is_set": True, "source": "env", "changed_at_runtime": False},
+    ]},
+    {"name": "API keys", "settings": [
+        {"name": "API_KEY", "value": None, "default": None, "secret": True, "is_set": True,
+         "source": "env", "changed_at_runtime": False},
+        {"name": "RELAY_API_KEYS", "value": "olimar, diag", "default": None, "secret": True, "is_set": True,
+         "source": "env", "changed_at_runtime": False},
+    ]},
+    {"name": "Semantic search", "settings": [
+        {"name": "RELAY_EMBEDDING_ENABLED", "value": True, "default": False, "secret": False, "is_set": True,
+         "source": "default", "changed_at_runtime": True},
+    ]},
+]}
+
+
+def test_the_configuration_reads_like_the_browsers():
+    text = render_config(CONFIG)
+    assert "Vault organisation" in text and "homelab,olimar" in text and ".env" in text
+    assert "API_KEY" in text and "\n    set" in text, "a secret should read set/not set"
+    assert "olimar, diag" in text, "named keys show their names"
+    assert "changed until restart" in text and "\n    on" in text
+
+
 def test_the_lint_summary_and_filter():
     assert lint_line(LINT) == "3 issues across 3 posts (1 rule skipped)"
     assert lint_line({"items": [], "checked_posts": 1, "skipped_rules": []}) == "No issues — 1 post checked"
@@ -109,6 +142,7 @@ def fake(monkeypatch) -> FakeApi:
     f.history = True
     monkeypatch.setattr(api, "get_status_report", lambda: STATUS)
     monkeypatch.setattr(api, "get_lint", lambda: LINT)
+    monkeypatch.setattr(api, "get_config", lambda: CONFIG)
     monkeypatch.setattr(api, "list_changes", lambda limit=12: [
         {"seq": 9, "id": 3, "title": "Gamma", "action": "update", "when": "2026-11-16T10:00:00Z", "author": "agent"},
         {"seq": 8, "id": 77, "title": "Gone", "action": "delete", "when": "2026-11-16T09:00:00Z", "author": None},
@@ -157,7 +191,7 @@ async def test_lint_browses_findings_and_opens_the_post(fake):
 
 @pytest.mark.asyncio
 async def test_the_status_panel_has_the_browsers_three_tabs(fake):
-    """Overview, Activity and Vault, opening on Overview, as in the browser."""
+    """Overview, Activity, Vault and Configuration, opening on Overview, as in the browser."""
     app = tui_app.RelayTuiApp()
     async with app.run_test(size=WIDE) as pilot:
         await _settle(pilot)
@@ -165,7 +199,10 @@ async def test_the_status_panel_has_the_browsers_three_tabs(fake):
         await _settle(pilot)
         tabs = app.screen.query_one("#st-tabs", TabbedContent)
         assert tabs.active == "st-tab-overview"
-        assert [p.id for p in tabs.query("TabPane")] == ["st-tab-overview", "st-tab-activity", "st-tab-vault"]
+        assert [p.id for p in tabs.query("TabPane")] == [
+            "st-tab-overview", "st-tab-activity", "st-tab-vault", "st-tab-config",
+        ]
+        assert "RELAY_DOMAINS" in str(app.screen.query_one("#st-config").render())
         vault = str(app.screen.query_one("#st-vault-body").render())
         assert "Attachments" in vault and "Posts" in vault
         assert "Attachments" not in str(app.screen.query_one("#st-body").render())

@@ -1,6 +1,6 @@
-"""`i`: the Relay panel, as the browser shows it — three tabs: Overview (health,
-access, semantic search, the server), Activity (recent changes, recovery) and
-Vault (counts, the lint summary).
+"""`i`: the Relay panel, as the browser shows it — four tabs: Overview (health,
+access, the server), Activity (recent changes, recovery), Vault (counts, the lint
+summary) and Configuration (semantic search, then every setting, read-only).
 
 It dismisses with what to do next: a post id to open (an activity row),
 ``"lint"`` or ``"recovery"`` — the app owns those screens.
@@ -85,7 +85,8 @@ def render_status(d: dict) -> str:
     lines.append(_feature(
         "Semantic search",
         "ok" if e.get("available") else "warn" if e.get("enabled") else "off",
-        "on — details below" if e.get("available") else "unavailable — sqlite-vec is not loaded" if e.get("enabled")
+        "on — details under Configuration" if e.get("available")
+        else "unavailable — sqlite-vec is not loaded" if e.get("enabled")
         else "off — search matches words only  (s turns it on)",
     ))
     lines.append(_feature(
@@ -103,18 +104,6 @@ def render_status(d: dict) -> str:
         else:
             tags = ", ".join(caller.get("tags") or []) or "(none — every write will be denied)"
             lines += _rows([("This session", "Write — restricted to tags"), ("Allowed tags", tags)])
-    if e.get("enabled"):
-        lines.append(_section("Semantic search"))
-        lines += _rows([
-            ("Model", str(e.get("model") or "—")),
-            # A remote provider has nothing resident; say where the text goes instead.
-            ("Endpoint", str(e["endpoint"])) if e.get("endpoint")
-            else ("Backend", "loaded (resident)" if e.get("backend_loaded") else "unloaded"),
-            ("Coverage", f"{e.get('posts_embedded', 0)} / {e.get('posts_total', 0)} posts"
-                         f" ({e.get('posts_missing', 0)} missing)"),
-            ("Backfill", fmt_backfill(e.get("backfill") or {})),
-        ])
-        lines.append("  [$relay-muted]s turns it off · B re-runs the backfill[/]")
     lines.append(_section("Server"))
     lines += _rows([
         ("Version", str(d.get("version", ""))),
@@ -136,6 +125,52 @@ def render_vault(d: dict) -> str:
         ("Folders", str(v.get("folders", 0))),
         ("Attachments", f"{v.get('attachments', 0)} ({fmt_bytes(v.get('attachment_bytes', 0))})"),
     ])])
+
+
+def render_semantic(d: dict) -> str:
+    """Semantic search's live state, atop the Configuration tab ("" while off —
+    the Overview's Health row says so and carries the switch)."""
+    e = d.get("embeddings", {})
+    lines: list[str] = []
+    if e.get("enabled"):
+        lines.append(_section("Semantic search").lstrip("\n"))
+        lines += _rows([
+            ("Model", str(e.get("model") or "—")),
+            # A remote provider has nothing resident; say where the text goes instead.
+            ("Endpoint", str(e["endpoint"])) if e.get("endpoint")
+            else ("Backend", "loaded (resident)" if e.get("backend_loaded") else "unloaded"),
+            ("Coverage", f"{e.get('posts_embedded', 0)} / {e.get('posts_total', 0)} posts"
+                         f" ({e.get('posts_missing', 0)} missing)"),
+            ("Backfill", fmt_backfill(e.get("backfill") or {})),
+        ])
+        lines.append("  [$relay-muted]s turns it off · B re-runs the backfill[/]")
+    return "\n".join(lines)
+
+
+def _config_value(s: dict) -> str:
+    if s.get("secret") and s.get("name") != "RELAY_API_KEYS":
+        return "set" if s.get("is_set") else "not set"
+    v = s.get("value")
+    if v is True:
+        return "on"
+    if v is False:
+        return "off"
+    return "—" if v in (None, "") else str(v)
+
+
+def render_config(cfg: dict) -> str:
+    """GET /config as the browser's Configuration tab: a group per heading, each
+    setting's variable and source on one line and its value under it."""
+    lines = ["[$relay-muted]Read-only. Set in .env and read when relay starts; a change needs a restart.[/]"]
+    for g in cfg.get("groups", []):
+        lines.append(_section(escape(g.get("name", ""))))
+        for s in g.get("settings", []):
+            src = "[$relay-accent-text].env[/]" if s.get("source") == "env" else "[$relay-muted]default[/]"
+            if s.get("changed_at_runtime"):
+                src += "  [$relay-terrible]changed until restart[/]"
+            lines.append(f"  [$relay-muted]{escape(s.get('name', ''))}[/]  {src}")
+            lines.append(f"    {escape(_config_value(s))}")
+    return "\n".join(lines)
 
 
 def lint_line(report: dict) -> str:
@@ -167,7 +202,8 @@ class StatusModal(ModalScreen["int | str | None"]):
     StatusModal TabbedContent { height: 1fr; }
     StatusModal TabPane { padding: 0; height: 1fr; }
     StatusModal VerticalScroll { height: 1fr; }
-    StatusModal #st-body, StatusModal #st-vault-body { height: auto; }
+    StatusModal #st-body, StatusModal #st-vault-body, StatusModal #st-config { height: auto; }
+    StatusModal #st-semantic { height: auto; margin-bottom: 1; }
     StatusModal .st-section { color: $accent; text-style: bold; margin-top: 1; }
     StatusModal #st-activity { height: auto; max-height: 14; background: transparent; border: none; }
     StatusModal .st-hint { color: $relay-muted; border-top: solid $relay-badge; }
@@ -194,6 +230,9 @@ class StatusModal(ModalScreen["int | str | None"]):
                     yield Static("Loading…", id="st-vault-body", markup=True)
                     yield Label("Vault lint", classes="st-section")
                     yield Static("Checking…", id="st-lint")
+                with TabPane("Configuration", id="st-tab-config"), VerticalScroll():
+                    yield Static("", id="st-semantic", markup=True)
+                    yield Static("Loading…", id="st-config", markup=True)
             yield Label("Enter opens a post  ·  L lint  ·  v recovery  ·  Esc closes", classes="st-hint")
 
     def on_mount(self) -> None:
@@ -210,6 +249,14 @@ class StatusModal(ModalScreen["int | str | None"]):
         self._embeddings = report.get("embeddings") or {}
         self.app.call_from_thread(self._show_body, render_status(report))
         self.app.call_from_thread(self._set, "#st-vault-body", render_vault(report))
+        self.app.call_from_thread(self._set, "#st-semantic", render_semantic(report))
+        try:
+            config = render_config(api.get_config())
+        except Exception as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            config = ("[$relay-muted]The configuration is shown to full-access keys only.[/]" if status == 403
+                      else f"[$relay-terrible]Could not read the configuration: {escape(str(exc))}[/]")
+        self.app.call_from_thread(self._set, "#st-config", config)
         history = bool(report.get("features", {}).get("history", {}).get("effective"))
         try:
             lint = lint_line(api.get_lint())
