@@ -40,7 +40,7 @@ The footer lists only the keys that do something where you are (`f Links` once a
 | `#` | Filter the feed by one of the post's tags |
 | `y` | Copy the post's Markdown, or one of its code blocks |
 | `l` | Three columns ⇄ list |
-| `I` | Status: health, access, vault, server, lint summary, recent activity, recovery; `s` switches semantic search, `B` re-runs its backfill |
+| `I` | The Relay panel, in three tabs: Overview (health, access, semantic search, server), Activity (recent changes, recovery), Vault (counts, lint summary); `s` switches semantic search, `B` re-runs its backfill |
 | `L` | Vault lint: browse findings, `e` fixes the post, `o` opens it |
 | `v` | Recovery — browse and restore deleted posts |
 | `/` | Search (title / content / source); keyword, semantic or hybrid when the server has semantic search on |

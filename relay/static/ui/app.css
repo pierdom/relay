@@ -1317,13 +1317,14 @@ aside.collapsed > * { min-width: 220px; }
    content box, so the next attempt to add one fails loudly instead of pushing
    the add button off the edge. */
 .sidebar-tabs { display: flex; gap: 3px; min-width: 0; }
-.sb-tab {
+.sb-tab, .sm-tab {
   background: none; border: none; color: var(--muted); cursor: pointer;
   font: inherit; font-size: 11px; font-weight: 500;
   padding: 3px 8px; border-radius: 4px; white-space: nowrap;
 }
-.sb-tab.active { color: var(--accent); background: var(--tag-active); }
-.sb-tab:hover:not(.active) { color: var(--text); }
+.sb-tab.active, .sm-tab.active { color: var(--accent); background: var(--tag-active); }
+.sb-tab:hover:not(.active), .sm-tab:hover:not(.active) { color: var(--text); }
+.sm-tab { font-size: 12px; padding: 4px 10px; }
 /* A fixed gutter, so the "all" row (which carries an empty one) lines its label
    up with the folder rows instead of hanging left of them. The icon is drawn
    (`ICON_FOLDER`) and strokes in `currentColor`, so `--accent` reaches it —
@@ -1998,7 +1999,7 @@ a.post-title { text-decoration: none; }
   /* `.sm-body .btn-edit` reaches the Recovery section's own button too — it is
      not inside `.del-actions`, and the sheet touch-floor smoke caught it at
      132x23 rather than my noticing. */
-  .del-actions button, .del-filter, .sm-back, .sm-body .btn-edit, .lm-filter, .lm-open {
+  .del-actions button, .del-filter, .sm-back, .sm-body .btn-edit, .lm-filter, .lm-open, .sm-tab {
     min-height: 44px; display: inline-flex; align-items: center;
   }
   /* `.hm-rev`'s own two-line content (message + meta) clears 44px on its own;
@@ -2473,6 +2474,11 @@ a.post-title { text-decoration: none; }
   animation: modalIn 0.18s ease backwards;
 }
 .sm-head { display: flex; align-items: baseline; gap: 8px; padding: 18px 20px 0; flex-shrink: 0; }
+/* The Relay panel's tabs sit under its title; the body below them scrolls. The
+   panel keeps one height across tabs (the tallest, Overview), so switching tabs
+   never makes it jump — the same reason the history panel has a fixed height. */
+.sm-tabs { display: flex; gap: 4px; padding: 12px 20px 0; flex-shrink: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+#statusModal .sm-inner { height: min(680px, 92vh); }
 .sm-name { font-size: 15px; font-weight: 600; color: var(--text); }
 .sm-version { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .sm-body {

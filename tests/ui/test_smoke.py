@@ -206,8 +206,12 @@ def test_status_panel_reports_version_and_health(page):
 
     assert page.locator("#smVersion").inner_text().strip(), "no version rendered"
     text = body.inner_text()
-    for label in ("Vault history", "Full-text search", "Semantic search", "External edits", "Posts", "Uptime"):
+    for label in ("Vault history", "Full-text search", "Semantic search", "External edits", "Uptime"):
         assert label in text, f"status panel missing {label!r}"
+    page.locator("#smTabVault").click()
+    body.get_by_text("Posts", exact=True).wait_for(timeout=10_000)
+    page.locator("#smTabOverview").click()
+    body.locator(".sm-feat").first.wait_for(timeout=10_000)
     # The suite runs with RELAY_HISTORY_ENABLED=true (the post-history panel needs
     # real revisions) and CI installs git, so vault history/FTS5/watcher should all
     # be green. Semantic search is off by default everywhere (relay #253, proof of

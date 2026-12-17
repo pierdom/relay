@@ -10,14 +10,14 @@ from pathlib import Path
 os.environ.setdefault("API_KEY", "test-key")
 
 import pytest
-from textual.widgets import OptionList
+from textual.widgets import OptionList, TabbedContent
 
 from relay_tui import api
 from relay_tui import app as tui_app
 from relay_tui.render import preview_line
 from relay_tui.theme import is_dark
 from relay_tui.widgets.lint import LintModal, rule_options
-from relay_tui.widgets.status import StatusModal, fmt_uptime, lint_line, render_status
+from relay_tui.widgets.status import StatusModal, fmt_uptime, lint_line, render_status, render_vault
 
 from .test_tui_reader import WIDE, FakeApi, _pane_title, _settle
 
@@ -88,7 +88,7 @@ LINT = {
 
 
 def test_the_status_report_reads_like_the_browsers():
-    text = render_status(STATUS)
+    text = render_status(STATUS) + render_vault(STATUS)
     assert "git 2.45" in text and "substring fallback" not in text
     assert "off — search matches words only" in text
     assert "not running" in text
@@ -124,6 +124,8 @@ async def test_i_opens_the_status_panel_and_an_activity_row_opens_its_post(fake)
         await pilot.press("I")
         await _settle(pilot)
         assert isinstance(app.screen, StatusModal)
+        app.screen.query_one("#st-tabs", TabbedContent).active = "st-tab-activity"
+        await _settle(pilot)
         activity = app.screen.query_one("#st-activity", OptionList)
         assert activity.option_count == 2
         activity.focus()
@@ -151,3 +153,19 @@ async def test_lint_browses_findings_and_opens_the_post(fake):
         await _settle(pilot)
         assert not isinstance(app.screen, LintModal)
         assert _pane_title(app) == "Beta"
+
+
+@pytest.mark.asyncio
+async def test_the_status_panel_has_the_browsers_three_tabs(fake):
+    """Overview, Activity and Vault, opening on Overview, as in the browser."""
+    app = tui_app.RelayTuiApp()
+    async with app.run_test(size=WIDE) as pilot:
+        await _settle(pilot)
+        await pilot.press("I")
+        await _settle(pilot)
+        tabs = app.screen.query_one("#st-tabs", TabbedContent)
+        assert tabs.active == "st-tab-overview"
+        assert [p.id for p in tabs.query("TabPane")] == ["st-tab-overview", "st-tab-activity", "st-tab-vault"]
+        vault = str(app.screen.query_one("#st-vault-body").render())
+        assert "Attachments" in vault and "Posts" in vault
+        assert "Attachments" not in str(app.screen.query_one("#st-body").render())

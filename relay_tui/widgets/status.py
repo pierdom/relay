@@ -1,5 +1,6 @@
-"""`i`: the server's status, as the browser's status panel shows it — health,
-access, the vault, the server, a lint summary, recent activity and recovery.
+"""`i`: the Relay panel, as the browser shows it — three tabs: Overview (health,
+access, semantic search, the server), Activity (recent changes, recovery) and
+Vault (counts, the lint summary).
 
 It dismisses with what to do next: a post id to open (an activity row),
 ``"lint"`` or ``"recovery"`` — the app owns those screens.
@@ -12,7 +13,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Label, OptionList, Static
+from textual.widgets import Label, OptionList, Static, TabbedContent, TabPane
 from textual.widgets.option_list import Option
 
 from .. import api
@@ -65,8 +66,7 @@ def _section(title: str) -> str:
 
 
 def render_status(d: dict) -> str:
-    """The report above the activity list, as Rich markup — pure, so it tests
-    without a server."""
+    """The Overview tab, as Rich markup — pure, so it tests without a server."""
     f = d.get("features", {})
     h = f.get("history", {})
     search = f.get("search", {})
@@ -115,15 +115,6 @@ def render_status(d: dict) -> str:
             ("Backfill", fmt_backfill(e.get("backfill") or {})),
         ])
         lines.append("  [$relay-muted]s turns it off · B re-runs the backfill[/]")
-    v = d.get("vault", {})
-    lines.append(_section("Vault"))
-    lines += _rows([
-        ("Path", str(v.get("path", ""))),
-        ("Posts", str(v.get("posts", 0))),
-        ("Tags", str(v.get("tags", 0))),
-        ("Folders", str(v.get("folders", 0))),
-        ("Attachments", f"{v.get('attachments', 0)} ({fmt_bytes(v.get('attachment_bytes', 0))})"),
-    ])
     lines.append(_section("Server"))
     lines += _rows([
         ("Version", str(d.get("version", ""))),
@@ -133,6 +124,18 @@ def render_status(d: dict) -> str:
         ("MCP OAuth", "enabled" if auth.get("mcp_oauth") else "off"),
     ])
     return "\n".join(lines)
+
+
+def render_vault(d: dict) -> str:
+    """The Vault tab's counts, above its lint line."""
+    v = d.get("vault", {})
+    return "\n".join([_section("Vault").lstrip("\n"), *_rows([
+        ("Path", str(v.get("path", ""))),
+        ("Posts", str(v.get("posts", 0))),
+        ("Tags", str(v.get("tags", 0))),
+        ("Folders", str(v.get("folders", 0))),
+        ("Attachments", f"{v.get('attachments', 0)} ({fmt_bytes(v.get('attachment_bytes', 0))})"),
+    ])])
 
 
 def lint_line(report: dict) -> str:
@@ -161,8 +164,10 @@ class StatusModal(ModalScreen["int | str | None"]):
         background: $background; border: round $accent; padding: 1 2;
     }
     StatusModal .st-title { color: $accent; text-style: bold; }
+    StatusModal TabbedContent { height: 1fr; }
+    StatusModal TabPane { padding: 0; height: 1fr; }
     StatusModal VerticalScroll { height: 1fr; }
-    StatusModal #st-body { height: auto; }
+    StatusModal #st-body, StatusModal #st-vault-body { height: auto; }
     StatusModal .st-section { color: $accent; text-style: bold; margin-top: 1; }
     StatusModal #st-activity { height: auto; max-height: 14; background: transparent; border: none; }
     StatusModal .st-hint { color: $relay-muted; border-top: solid $relay-badge; }
@@ -176,15 +181,19 @@ class StatusModal(ModalScreen["int | str | None"]):
 
     def compose(self) -> ComposeResult:
         with Vertical():
-            yield Label("Status", classes="st-title")
-            with VerticalScroll():
-                yield Static("Loading…", id="st-body", markup=True)
-                yield Label("Vault lint", classes="st-section")
-                yield Static("Checking…", id="st-lint")
-                yield Label("Recent activity", classes="st-section", id="st-activity-head")
-                yield OptionList(id="st-activity")
-                yield Label("Recovery", classes="st-section")
-                yield Static("Checking…", id="st-recovery")
+            yield Label("Relay", classes="st-title")
+            with TabbedContent(initial="st-tab-overview", id="st-tabs"):
+                with TabPane("Overview", id="st-tab-overview"), VerticalScroll():
+                    yield Static("Loading…", id="st-body", markup=True)
+                with TabPane("Activity", id="st-tab-activity"), VerticalScroll():
+                    yield Label("Recent activity", classes="st-section", id="st-activity-head")
+                    yield OptionList(id="st-activity")
+                    yield Label("Recovery", classes="st-section")
+                    yield Static("Checking…", id="st-recovery")
+                with TabPane("Vault", id="st-tab-vault"), VerticalScroll():
+                    yield Static("Loading…", id="st-vault-body", markup=True)
+                    yield Label("Vault lint", classes="st-section")
+                    yield Static("Checking…", id="st-lint")
             yield Label("Enter opens a post  ·  L lint  ·  v recovery  ·  Esc closes", classes="st-hint")
 
     def on_mount(self) -> None:
@@ -200,6 +209,7 @@ class StatusModal(ModalScreen["int | str | None"]):
             return
         self._embeddings = report.get("embeddings") or {}
         self.app.call_from_thread(self._show_body, render_status(report))
+        self.app.call_from_thread(self._set, "#st-vault-body", render_vault(report))
         history = bool(report.get("features", {}).get("history", {}).get("effective"))
         try:
             lint = lint_line(api.get_lint())
@@ -210,7 +220,7 @@ class StatusModal(ModalScreen["int | str | None"]):
             self.app.call_from_thread(self._no_history)
             return
         try:
-            changes = api.list_changes(12)
+            changes = api.list_changes(25)
         except Exception:
             changes = None
         self.app.call_from_thread(self._show_activity, changes)

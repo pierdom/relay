@@ -77,7 +77,7 @@ Pasting a key into the browser login mints a session for that key's identity and
 
 `GET /status` → `caller` (`{mode, tags}`) tells a client its own scope up front:
 
-- **Browser UI** — the status panel's Access section shows it. `+ New Post` is hidden for a read-only key; for a tag-restricted key, Publish and Save check the Tags field live with the server's own rule and explain when they're disabled. That's convenience only — the server stays the enforcement point.
+- **Browser UI** — the Relay panel's Overview tab shows it under Access. `+ New Post` is hidden for a read-only key; for a tag-restricted key, Publish and Save check the Tags field live with the server's own rule and explain when they're disabled. That's convenience only — the server stays the enforcement point.
 - **TUI** — the header shows `read-only` or `write:tag1,tag2` (nothing for full access), and a read-only key's `n`/`e`/`d` stop locally with a toast. Tag restrictions aren't checked client-side; the server's error comes back as a toast.
 
 ---

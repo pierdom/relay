@@ -23,9 +23,10 @@ pytestmark = pytest.mark.ui
 
 
 def open_lint(page):
-    """Status panel → Vault lint → the modal. The only route in."""
+    """Relay panel → Vault tab → Vault lint → the modal. The only route in."""
     page.locator("#statusBtn").click()
     page.locator("#statusModal.open").wait_for(timeout=10_000)
+    page.locator("#smTabVault").click()
     browse = page.locator("#smBrowseLint")
     browse.wait_for(timeout=10_000)
     page.wait_for_function(
@@ -37,18 +38,18 @@ def open_lint(page):
 
 
 def test_vault_lint_sits_in_the_status_panel(page, relay_server):
-    """The Status panel's own section exists, sits under Health, and
-    headlines with a count rather than nothing — the seeded posts are
+    """The lint has its own section on the Relay panel's Vault tab, under the
+    vault's counts, and headlines with a count rather than nothing — the seeded posts are
     tag-incomplete on purpose (`seed` in conftest.py never sets a type tag),
     so this vault always has at least one finding."""
     page.reload()
     page.locator("#statusBtn").click()
     page.locator("#statusModal.open").wait_for(timeout=10_000)
+    page.locator("#smTabVault").click()
     page.locator("#smBrowseLint").wait_for(timeout=10_000)
 
     titles = [t.strip().lower() for t in page.locator(".sm-section-title").all_inner_texts()]
-    assert "health" in titles and "vault lint" in titles, f"sections are {titles}"
-    assert titles.index("health") < titles.index("vault lint"), f"sections are {titles}"
+    assert titles == ["vault", "vault lint"], f"Vault tab sections are {titles}"
 
     # Wait for the headline itself: "Checking…" is non-empty too, and on a slow
     # runner the lint is still in flight when it first renders.

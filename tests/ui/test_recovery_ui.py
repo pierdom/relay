@@ -5,7 +5,8 @@ existed — list a post's revisions, read one, restore it — but the UI could o
 reach them through the post modal, so it could only recover a post that still
 existed, and it had no way to show you *what* a revision would give back.
 
-The browser lives **inside the status panel**, reached by its Recovery section.
+The browser lives **inside the Relay panel**, on its Activity tab, reached by
+its Recovery section.
 It was first built as a fourth sidebar tab, which was wrong twice: Tags/Tree/
 Files are ways to browse what exists and this is a different corpus, and the
 220px strip had no room for a fourth tab anyway (`test_sidebar_tabs.py`). These
@@ -23,9 +24,10 @@ pytestmark = pytest.mark.ui
 
 
 def _open_recovery(page):
-    """Status panel → Recovery → the browser. The only route in."""
+    """Relay panel → Activity → Recovery → the browser. The only route in."""
     page.locator("#statusBtn").click()
     page.locator("#statusModal.open").wait_for(timeout=10_000)
+    page.locator("#smTabActivity").click()
     browse = page.locator("#smBrowseDeleted")
     browse.wait_for(timeout=10_000)
     page.wait_for_function(
@@ -36,13 +38,16 @@ def _open_recovery(page):
 
 
 def test_recovery_sits_with_the_thing_that_decides_whether_it_is_possible(page, relay_server):
-    """The Recovery section is in the status panel because that panel already
-    answers "does vault history work" — and when it does not, there is nothing
-    to recover. This pins the pairing: both are in the same panel, and the
-    section reports a count rather than offering a button that cannot help."""
+    """The Recovery section is in the Relay panel because that panel already
+    answers "does vault history work" (Overview's Health) — and when it does
+    not, there is nothing to recover. Recovery sits on the Activity tab after
+    the changelog, and reports a count rather than offering a button that
+    cannot help."""
     page.reload()
     page.locator("#statusBtn").click()
     page.locator("#statusModal.open").wait_for(timeout=10_000)
+    page.get_by_text("Vault history").wait_for(timeout=10_000)
+    page.locator("#smTabActivity").click()
     page.locator("#smBrowseDeleted").wait_for(timeout=10_000)
     # The button existing only means the section rendered its "Checking…"
     # placeholder — the headline this test reads is filled in later by the
@@ -59,12 +64,9 @@ def test_recovery_sits_with_the_thing_that_decides_whether_it_is_possible(page, 
     )
 
     titles = [t.strip().lower() for t in page.locator(".sm-section-title").all_inner_texts()]
-    assert "health" in titles and "recovery" in titles, f"sections are {titles}"
-    # Recovery goes last: the rest of the panel reports, this one acts, and it
-    # should be reached on purpose rather than stumbled into on the way to the
-    # vault path. Health still sits above it — that is the pairing.
-    assert titles[-1] == "recovery", f"Recovery is not the last section: {titles}"
-    assert titles.index("health") < titles.index("recovery"), f"sections are {titles}"
+    # Recovery goes last: the changelog reports, this one acts, and it should
+    # be reached on purpose rather than stumbled into.
+    assert titles == ["recent activity", "recovery"], f"Activity tab sections are {titles}"
 
     line = page.locator(".sm-recovery-line").inner_text().lower()
     assert "restor" in line or "nothing" in line, f"no headline count: {line!r}"

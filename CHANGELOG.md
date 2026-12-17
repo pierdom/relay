@@ -4,6 +4,13 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **The status panel is now the Relay panel, in three tabs**: Overview (health, access, semantic search, server), Activity (recent changes, now the last 25, and recovery) and Vault (the vault's counts and the lint). One long column had grown to eight sections; the tabs make room for a Configuration tab next. It opens on Overview, keeps one height across tabs, and arrow keys move between them. The terminal UI's `I` panel has the same tabs
+
+---
+
 ## [1.41.0] — 2026-12-17
 
 ### Added
