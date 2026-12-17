@@ -506,6 +506,34 @@ class FolderListResponse(BaseModel):
     folders: list[FolderCount]
 
 
+class RefileRequest(BaseModel):
+    ids: list[int] | None = Field(
+        default=None,
+        description="Only these posts; omitted = every post. The master document (#0) is never moved.",
+    )
+    dry_run: bool = Field(default=True, description="Report the moves without making them (the default).")
+
+
+class RefileMove(BaseModel):
+    id: int
+    title: str
+    from_folder: str = Field(description="Folder the file is in now ('' = the vault root)")
+    to_folder: str = Field(
+        description="Folder its tags file it in: the first domain tag's, else a fallback, else Inbox"
+    )
+
+
+class RefileResponse(BaseModel):
+    dry_run: bool
+    moves: list[RefileMove] = Field(description="Posts moved (or, on a dry run, that would be), by id")
+    blocked: list[RefileMove] = Field(
+        default_factory=list,
+        description="Posts left in place because a note of the same name is already in the target folder "
+        "(moving would rename it and break [[links]]): rename or move one of the two by hand",
+    )
+    checked: int = Field(description="Posts considered")
+
+
 class LinkTarget(BaseModel):
     id: int
     title: str
@@ -839,7 +867,7 @@ class ChangeEntry(BaseModel):
     id: int = Field(description="The post this change affects")
     title: str
     action: str = Field(
-        description="create|update|edit|append|delete|restore|tag_rename|external_edit|external_delete|expiry"
+        description="create|update|edit|append|delete|restore|tag_rename|refile|external_edit|external_delete|expiry"
     )
     when: str
     sha: str = Field(description="The commit this change was recorded from")

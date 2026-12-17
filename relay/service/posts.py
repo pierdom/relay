@@ -64,7 +64,7 @@ from ._common import (
     _require_write_scope,
     logger,
 )
-from .attachments import drop_orphaned_embeds, referenced_attachment_names
+from .attachments import drop_orphaned_embeds, relocate_note_attachments
 
 # ── Posts ─────────────────────────────────────────────────────────────────────
 
@@ -655,7 +655,7 @@ async def update_post(
                 db, ids=relink_ids, old_title=row["title"], new_title=new_path.stem
             )
         if move_to:
-            await _relocate_note_attachments(db, content, old_folder, move_to, post_id)
+            await relocate_note_attachments(db, content, old_folder, move_to, post_id)
         await db.commit()
         post = PostResponse.from_row(await _fetch(db, post_id))
         # K-2: commit while still holding `write_lock` — see create_post's comment.
@@ -761,24 +761,6 @@ async def append_post(
         commit_message=f"post {post_id} append: {row['title']}", actor=actor,
     )
 
-
-async def _relocate_note_attachments(
-    db: aiosqlite.Connection, content: str, from_folder: str, to_folder: str, post_id: int
-) -> None:
-    """Move the note's own attachments from ``from_folder`` to ``to_folder`` when the
-    note is relocated. Only files this note references and no *other* post does are
-    moved — shared assets stay put (refs still resolve by global-unique name)."""
-    wanted = referenced_attachment_names(content)
-    if not wanted:
-        return
-    async with db.execute("SELECT content FROM posts WHERE id != ?", (post_id,)) as cur:
-        rows = await cur.fetchall()
-    used_elsewhere: set[str] = set()
-    for r in rows:
-        used_elsewhere |= referenced_attachment_names(r["content"])
-    for name, _folder, _size in vault.list_attachments(from_folder):
-        if name.lower() in wanted and name.lower() not in used_elsewhere:
-            vault.move_attachment(from_folder, to_folder, name)
 
 
 async def _inbound_link_rows(db: aiosqlite.Connection, *, post_id: int, title: str) -> list[aiosqlite.Row]:

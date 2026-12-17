@@ -190,7 +190,7 @@ function renderEmbeddings(e) {
  * vault opens from here; a deleted one is named but not a link. */
 const ACTIONS = {
   create: 'created', update: 'edited', edit: 'edited', append: 'appended to',
-  delete: 'deleted', restore: 'restored', tag_rename: 'retagged',
+  delete: 'deleted', restore: 'restored', tag_rename: 'retagged', refile: 'refiled',
   external_edit: 'edited outside relay', external_delete: 'deleted outside relay', expiry: 'expired',
 };
 

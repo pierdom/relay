@@ -316,3 +316,22 @@ async def delete_attachment(
         # comment for why the two must never be split by a lock release.
         await history.commit(f"attachment delete: {removed.name}", author=actor.git_author if actor else None)
     return AttachmentDeleteResponse(filename=removed.name, referenced_by=sorted(referenced_by))
+
+
+async def relocate_note_attachments(
+    db: aiosqlite.Connection, content: str, from_folder: str, to_folder: str, post_id: int
+) -> None:
+    """Move the note's own attachments from ``from_folder`` to ``to_folder`` when the
+    note is relocated. Only files this note references and no *other* post does are
+    moved — shared assets stay put (refs still resolve by global-unique name)."""
+    wanted = referenced_attachment_names(content)
+    if not wanted:
+        return
+    async with db.execute("SELECT content FROM posts WHERE id != ?", (post_id,)) as cur:
+        rows = await cur.fetchall()
+    used_elsewhere: set[str] = set()
+    for r in rows:
+        used_elsewhere |= referenced_attachment_names(r["content"])
+    for name, _folder, _size in vault.list_attachments(from_folder):
+        if name.lower() in wanted and name.lower() not in used_elsewhere:
+            vault.move_attachment(from_folder, to_folder, name)

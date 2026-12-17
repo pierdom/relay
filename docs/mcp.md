@@ -1,6 +1,6 @@
 # MCP server
 
-relay exposes its whole API as **27 MCP tools**, so Claude or any MCP agent can read and write posts directly. Both connection methods ship server `instructions` and the master document as the `relay://master-document` resource (`text/markdown`).
+relay exposes its whole API as **28 MCP tools**, so Claude or any MCP agent can read and write posts directly. Both connection methods ship server `instructions` and the master document as the `relay://master-document` resource (`text/markdown`).
 
 ## Tools
 
@@ -32,6 +32,7 @@ relay exposes its whole API as **27 MCP tools**, so Claude or any MCP agent can 
 | `list_tags` | Tags with post counts and each tag's `ttl_hours`/`expires_at`/`keep_last` (null when unset) |
 | `set_tag_config` | Per-tag `ttl_hours`, `expires_at`, `keep_last` (keep the newest N). Replaces the whole config; none removes it |
 | `rename_tag` | Rename a tag across every post, in one pass |
+| `refile_posts` | Move posts into the folder their tags call for now: after a new domain in `RELAY_DOMAINS` or a retag. A dry run unless `dry_run=false`; `ids` limits it. A post whose name is taken in the target folder is reported as `blocked`, never renamed. Full access only |
 | `lint_vault` | Check the vault against #0's rules: tags, Inbox placement, broken links/embeds, H1, stale hub/plan, zero backlinks, unused tag config, zero-chunk posts, #0's post count. Ignores code. Read-only |
 
 ## Partial edits and optimistic concurrency
@@ -63,7 +64,7 @@ list_changes(since=1042)                     → everything after seq 1042
 list_changes(since="2026-09-14T00:00:00Z")   → everything since then
 ```
 
-`action` is `create`, `update`, `edit`, `append`, `delete`, `restore`, `tag_rename`, `external_edit`/`external_delete` (Obsidian, via the watcher) or `expiry`. `author` is the named key or OIDC user ([auth.md](auth.md)), `null` for older writes and for ones without an identity (TTL sweep, external edits); `author=` filters to one. SSE reconnects replay from this feed too, so edits and deletes made while disconnected aren't missed.
+`action` is `create`, `update`, `edit`, `append`, `delete`, `restore`, `tag_rename`, `refile` (moved to another folder), `external_edit`/`external_delete` (Obsidian, via the watcher) or `expiry`. `author` is the named key or OIDC user ([auth.md](auth.md)), `null` for older writes and for ones without an identity (TTL sweep, external edits); `author=` filters to one. SSE reconnects replay from this feed too, so edits and deletes made while disconnected aren't missed.
 
 ## Recovering a post
 
