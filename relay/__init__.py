@@ -1,3 +1,3 @@
 """relay — personal Markdown knowledge base with an AI-integration layer."""
 
-__version__ = "1.40.0"
+__version__ = "1.41.0"
