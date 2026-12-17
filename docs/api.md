@@ -39,6 +39,7 @@ Every endpoint needs `Authorization: Bearer <API_KEY>`; the browser UI may use i
 | GET | `/attachments` | List (`folder` / `post_id`) |
 | GET / DELETE | `/attachments/{path}` | Serve / delete by bare name or vault-relative path — never a `.md`, a dotfile, or anything under a dot-directory. Delete reports posts still referencing it |
 | GET | `/events` | SSE — see [SSE stream](#sse-stream) |
+| GET | `/config` | Every server setting, by group: `{groups: [{name, settings: [{name, value, default, secret, is_set, source, changed_at_runtime}]}]}`. `name` is the environment variable, `source` is `env` (set at startup) or `default`. A secret's `value`/`default` are always null (`is_set` says whether it has one); `RELAY_API_KEYS` lists key names only. Full access (403 otherwise) |
 | GET | `/status` | Diagnostics: version, uptime, vault path and counts, what actually works, embedding state, and `caller` (your key's scope, `{mode, tags}` — [auth.md](auth.md#how-this-shows-up-in-the-ui-and-tui)) |
 | PATCH | `/embeddings` | `{"enabled": bool}` until restart. 503 if sqlite-vec/model unavailable, 409 on a dimension mismatch with the schema on disk |
 | POST | `/embeddings/backfill` | Re-run the backfill (`force=true` wipes the cache). 503 without embeddings, 409 while one runs |

@@ -27,6 +27,7 @@ from .mcp_server import mcp_http_app
 from .routes.attachments import router as attachments_router
 from .routes.auth import router as auth_router
 from .routes.changes import router as changes_router
+from .routes.config import router as config_router
 from .routes.embeddings import router as embeddings_router
 from .routes.events import router as events_router
 from .routes.folders import router as folders_router
@@ -395,6 +396,7 @@ app.include_router(folders_router)
 app.include_router(attachments_router)
 app.include_router(metrics_router)
 app.include_router(status_router)
+app.include_router(config_router)
 app.include_router(embeddings_router)
 app.include_router(changes_router)
 app.include_router(lint_router)

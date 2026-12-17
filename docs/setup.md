@@ -44,6 +44,8 @@ Copy `.env.example` to `.env`. Only `API_KEY` is required:
 echo "API_KEY=$(openssl rand -hex 32)" >> .env
 ```
 
+To see what a running relay was started with, open the Relay panel (the header's status button) → **Configuration**, or `GET /config` (full-access keys). Every setting is listed by group with its value and whether it came from `.env` or is relay's default; secrets show only as set or not set, and `RELAY_API_KEYS` shows its key names. It is read-only: settings change in `.env`, and take effect on restart.
+
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `API_KEY` | **required** | Bearer token for all endpoints |
@@ -103,7 +105,7 @@ echo "API_KEY=$(openssl rand -hex 32)" >> .env
 - **Startup stays fast.** Existing posts are embedded by a background task after the server is up. Follow it in `/status` → `embeddings.backfill` or the logs (`Embedding backfill starting` · `N/M posts checked` every 15 s · `complete`). The cache is content-addressed, so an interrupted backfill resumes.
 - **Memory.** The loaded model costs ~550 MB. It loads only when something actually needs embedding — a semantic/hybrid search, or a write with new or changed text. Unchanged writes and digest-type posts (`digest`, `news`, `briefing`, …) never load it. After `EMBEDDING_IDLE_UNLOAD_SECONDS` idle it unloads and the memory returns to the OS; the next embed pays a few seconds' reload. `/status` → `embeddings.backend_loaded` says whether it's resident now.
 - **Transparent huge pages.** relay opts its own process out of THP at startup (visible as `THP_enabled: 0` in `/proc/<pid>/status`). On a host with THP set to `always`, huge pages made the idle floor creep up by hundreds of MB over days: the kernel rebuilt freed model memory into huge pages still charged to relay. Nothing to configure; other processes on the host are unaffected.
-- **Verify** with `/status` → `features.search.embeddings` (usable, not just configured) or the Semantic search row on the Relay panel's Overview tab. `/status` → `embeddings` has the model, dimension, size and coverage.
+- **Verify** with `/status` → `features.search.embeddings` (usable, not just configured) or the Semantic search row on the Relay panel's Overview tab (details under Configuration). `/status` → `embeddings` has the model, dimension, size and coverage.
 - **Changing `EMBEDDING_MODEL`** re-embeds the vault automatically. A different dimension rebuilds the vector schema at the next startup; either way the cache is keyed on the model id, so the backfill redoes every post.
 - **Changing provider** (or the remote model, endpoint or a prefix) re-embeds the same way: the cache key names them.
 - **At runtime:** `PATCH /embeddings` `{"enabled": bool}` toggles the feature until restart (disabling frees the model at once); `POST /embeddings/backfill` re-runs the catch-up (`?force=true` wipes the cache first). Enabling resumes against the model the on-disk schema was built for — a dimension change still needs a restart.

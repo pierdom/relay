@@ -1,8 +1,8 @@
 /* The Relay panel (the header's status button).
  *
- * Three tabs over one body: Overview (health, access, server, semantic search),
- * Activity (recent changes, recovery) and Vault (counts, lint). It surfaces
- * GET /status. The counts are incidental; the point is the health block,
+ * Four tabs over one body: Overview (health, access, server), Activity (recent
+ * changes, recovery), Vault (counts, lint) and Configuration (semantic search,
+ * then every setting from GET /config, read-only). It surfaces GET /status. The counts are incidental; the point is the health block,
  * which reports what is *working* — relay can quietly lose vault history (no git),
  * full-text search (no FTS5), or external-edit pickup (watcher off), and none of
  * that is otherwise visible from the browser.
@@ -74,9 +74,9 @@ function smRows(pairs) {
 
 // A path breaks after a `/` (a `<wbr>`, no added character, so a copy stays
 // exact) instead of mid-name: `…/vaul` + `t` once ended the Vault section.
-function pathNode(path) {
+function pathNode(path, joints = /(?<=\/)/) {
   const span = document.createElement('span');
-  path.split(/(?<=\/)/).forEach((part, i) => {
+  path.split(joints).forEach((part, i) => {
     if (i) span.append(document.createElement('wbr'));
     span.append(part);
   });
@@ -351,7 +351,7 @@ function renderOverview(d) {
   const semantic = smFeature(
     'Semantic search',
     e.available ? 'ok' : e.enabled ? 'warn' : 'off',   // off by default everywhere — not a fault or a degradation
-    e.available ? 'on — details below' : e.enabled ? 'unavailable — sqlite-vec is not loaded'
+    e.available ? 'on — details under Configuration' : e.enabled ? 'unavailable — sqlite-vec is not loaded'
       : 'off — search matches words only',
   );
   if (!e.enabled) semantic.querySelector('.sm-feat-note').append(embeddingControls(e));
@@ -364,7 +364,6 @@ function renderOverview(d) {
   smBody.appendChild(smSection('Health', health));
   const access = renderAccess(d.caller);
   if (access) smBody.appendChild(access);
-  if (e.enabled) smBody.appendChild(renderEmbeddings(e));
 
   smBody.appendChild(smSection('Server', smRows([
     ['Uptime', fmtUptime(d.uptime_seconds)],
@@ -396,7 +395,66 @@ function renderVaultTab(d) {
   smBody.appendChild(renderLintSummary());
 }
 
-const TAB_RENDERERS = { overview: renderOverview, activity: renderActivityTab, vault: renderVaultTab };
+/* Configuration: what this relay runs with, from GET /config — read-only, set
+ * in .env and read at startup. Semantic search comes first, with its live
+ * state and the on/off and backfill controls, then the settings by group.
+ * Each row is stacked (name and source, then the value): the variable names
+ * run to 32 characters and would not fit the panel's label column. */
+function fmtConfigValue(s) {
+  if (s.secret && s.name !== 'RELAY_API_KEYS') return s.is_set ? 'set' : 'not set';
+  if (s.value === true) return 'on';
+  if (s.value === false) return 'off';
+  if (s.value === null || s.value === '') return '—';
+  return String(s.value);
+}
+
+function configRow(s) {
+  const row = el('div', 'sm-conf');
+  const head = el('div', 'sm-conf-head');
+  head.append(el('span', 'sm-conf-name', s.name));
+  const from = el('span', `sm-conf-src ${s.source}`, s.source === 'env' ? '.env' : 'default');
+  head.append(from);
+  if (s.changed_at_runtime) head.append(el('span', 'sm-conf-src runtime', 'changed until restart'));
+  // A list (domains, fallbacks, redirect hosts) breaks after a comma or a
+  // slash rather than mid-name: `…index:Inbo` + `x` read as a typo.
+  const value = el('div', 'sm-conf-value');
+  value.append(pathNode(fmtConfigValue(s), /(?<=[,/])/));
+  if (s.value === null || s.value === '' || s.secret) value.classList.add('muted');
+  row.append(head, value);
+  // What .env replaced, when it did: the default is the other half of "where
+  // did this come from". Skipped for an empty default (nothing to compare).
+  if (s.source === 'env' && !s.secret && s.default !== null && s.default !== ''
+      && String(s.default) !== String(s.value)) {
+    const def = el('div', 'sm-conf-default', 'default: ');
+    def.append(pathNode(fmtConfigValue({ ...s, value: s.default }), /(?<=[,/])/));
+    row.append(def);
+  }
+  return row;
+}
+
+function renderConfigTab(d) {
+  smBody.appendChild(el('div', 'sm-conf-intro',
+    'Read-only. Set in .env and read when relay starts; a change needs a restart.'));
+  if (d.embeddings.enabled) smBody.appendChild(renderEmbeddings(d.embeddings));
+  const groups = el('div', 'sm-conf-groups');
+  groups.append(note('loading…'));
+  smBody.appendChild(groups);
+  apiFetch('/config').then(({ groups: list }) => {
+    groups.replaceChildren(...list.map(g => {
+      const rows = el('div', 'sm-conf-list');
+      rows.append(...g.settings.map(configRow));
+      return smSection(g.name, rows);
+    }));
+  }).catch(err => {
+    groups.replaceChildren(note(err.status === 403
+      ? 'The configuration is shown to full-access keys only.'
+      : `Could not read the configuration: ${err.message}`, err.status === 403 ? 'sm-conf-intro' : 'sm-error'));
+  });
+}
+
+const TAB_RENDERERS = {
+  overview: renderOverview, activity: renderActivityTab, vault: renderVaultTab, config: renderConfigTab,
+};
 
 function selectTabButton(name) {
   for (const b of smTabs) {

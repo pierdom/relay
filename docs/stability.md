@@ -47,6 +47,7 @@ All endpoints listed in [`docs/api.md`](api.md), excluding `/links` (see below):
 | `/tags/{tag}/config` | `POST` |
 | `/events` | `GET` |
 | `/status` | `GET` |
+| `/config` | `GET` |
 | `/embeddings` | `PATCH` |
 | `/embeddings/backfill` | `POST` |
 | `/metrics` | `GET` |
