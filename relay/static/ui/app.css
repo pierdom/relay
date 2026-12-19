@@ -1999,7 +1999,7 @@ a.post-title { text-decoration: none; }
   /* `.sm-body .btn-edit` reaches the Recovery section's own button too — it is
      not inside `.del-actions`, and the sheet touch-floor smoke caught it at
      132x23 rather than my noticing. */
-  .del-actions button, .del-filter, .sm-back, .sm-body .btn-edit, .lm-filter, .lm-open, .sm-tab {
+  .del-actions button, .del-filter, .sm-back, .sm-body .btn-edit, .lm-filter, .lm-open, .sm-tab, .sm-seg-btn {
     min-height: 44px; display: inline-flex; align-items: center;
   }
   /* `.hm-rev`'s own two-line content (message + meta) clears 44px on its own;
@@ -2480,19 +2480,46 @@ a.post-title { text-decoration: none; }
 .sm-tabs { display: flex; gap: 4px; padding: 12px 20px 0; flex-shrink: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 #statusModal .sm-inner { height: min(680px, 92vh); }
 /* Configuration rows are stacked, not the label/value grid: the variable names
-   are up to 32 characters, wider than the grid's label column. */
-.sm-conf-intro { font-size: 12px; color: var(--muted); }
+   are up to 32 characters, wider than the grid's label column. Each row is the
+   name with where its value came from on the right, then the value; rows are
+   divided by hairlines inside their group's card. */
+.sm-conf-bar { display: flex; flex-direction: column; gap: 10px; }
+.sm-conf-intro { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .sm-conf-groups { display: flex; flex-direction: column; gap: 18px; }
-.sm-conf-list { display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; }
-.sm-conf { min-width: 0; }
-.sm-conf-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.sm-conf-name { color: var(--muted); }
-.sm-conf-src { font-size: 11px; color: var(--muted); }
-.sm-conf-src.env { color: var(--accent); }
-.sm-conf-src.runtime { color: var(--red); }
-.sm-conf-value { color: var(--text); overflow-wrap: break-word; margin-top: 2px; }
+.sm-conf-list { display: flex; flex-direction: column; font-size: 12.5px; }
+.sm-conf { min-width: 0; padding: 9px 0; border-top: 1px solid var(--border); }
+.sm-conf:first-child { border-top: none; padding-top: 0; }
+.sm-conf:last-child { padding-bottom: 0; }
+/* A hidden first row must not leave the next one with a divider on top. */
+.sm-conf[hidden] + .sm-conf { border-top-color: var(--border); }
+.sm-conf-head { display: flex; align-items: baseline; gap: 8px; }
+.sm-conf-name { color: var(--text); font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.sm-conf-tags { display: flex; gap: 5px; margin-left: auto; flex-shrink: 0; }
+.sm-conf-src {
+  font-size: 10px; padding: 1px 6px; border-radius: 3px; white-space: nowrap;
+  color: var(--muted); border: 1px solid transparent;
+}
+.sm-conf-src.env {
+  color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: var(--tag-bg);
+}
+.sm-conf-src.runtime { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.sm-conf-value { color: var(--body); overflow-wrap: break-word; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .sm-conf-value.muted, .sm-conf-default { color: var(--muted); }
-.sm-conf-default { font-size: 11px; overflow-wrap: break-word; margin-top: 1px; }
+.sm-conf-default { font-size: 11px; overflow-wrap: break-word; margin-top: 2px; }
+.sm-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.sm-chip {
+  font-size: 11px; padding: 1px 7px; border-radius: 3px; color: var(--body);
+  border: 1px solid var(--border); background: var(--wash-raise); overflow-wrap: anywhere;
+}
+/* All / From .env — a two-button switch in the sidebar tabs' look. */
+.sm-seg { display: inline-flex; align-self: flex-start; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; }
+.sm-seg-btn {
+  background: none; border: none; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 4px;
+}
+.sm-seg-btn[aria-pressed="true"] { color: var(--accent); background: var(--tag-active); }
+.sm-seg-btn:hover:not([aria-pressed="true"]) { color: var(--text); }
 .sm-name { font-size: 15px; font-weight: 600; color: var(--text); }
 .sm-version { font-size: 12px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .sm-body {
@@ -2505,9 +2532,44 @@ a.post-title { text-decoration: none; }
      label is "Full-text search" at ~120px plus the 15px status-dot gutter. */
   --sm-label: 150px;
 }
-.sm-section-title {
-  font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 8px;
+/* A section: its title (and a note on the right — a count, a span) over a card
+   drawn like the feed's cards. Every card has the same padding, so the shared
+   label and value columns below still line up across sections and tabs. */
+.sm-section { display: flex; flex-direction: column; min-width: 0; }
+.sm-section[hidden] { display: none; }
+.sm-section-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.sm-section-title { font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.sm-section-head .sm-section-title { margin: 0; }
+.sm-section-aside { margin-left: auto; font-size: 11px; color: var(--muted); }
+.sm-card {
+  background: var(--wash-raise); border: 1px solid var(--border);
+  border-radius: 6px; padding: 12px 14px; min-width: 0;
 }
+/* Overview's first line: the verdict, tinted by state, then uptime and counts. */
+.sm-summary {
+  --sm-state: var(--green);
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--sm-state) 35%, var(--border));
+  background: color-mix(in srgb, var(--sm-state) 7%, transparent);
+}
+.sm-summary.warn { --sm-state: var(--accent); }
+.sm-summary.bad  { --sm-state: var(--red); }
+.sm-summary-dot {
+  width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--sm-state);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--sm-state) 18%, transparent);
+}
+.sm-summary-text { min-width: 0; }
+.sm-summary-head { font-size: 13px; font-weight: 600; color: var(--text); }
+.sm-summary-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+/* Vault counts as tiles: four across, two on a phone. */
+.sm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sm-stat {
+  background: var(--wash-raise); border: 1px solid var(--border); border-radius: 6px;
+  padding: 10px 12px; min-width: 0;
+}
+.sm-stat-value { font-size: 20px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.sm-stat-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.sm-stat-sub { font-size: 10.5px; color: var(--muted); }
 /* The value column may wrap — a long vault path must not widen the panel (same
    min-width:0 lesson as the grid tiles). */
 .sm-rows {
@@ -2531,10 +2593,14 @@ a.post-title { text-decoration: none; }
 .sm-error { font-size: 12.5px; color: var(--red); }
 .sm-embed-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .sm-feat-note .sm-embed-controls { margin-top: 6px; }
-.sm-activity { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
-.sm-act { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sm-activity { list-style: none; display: flex; flex-direction: column; font-size: 12.5px; margin: 0; padding: 0; }
+.sm-act { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--border); }
+.sm-act:first-child { border-top: none; padding-top: 0; }
+.sm-act:last-child { padding-bottom: 0; }
+.sm-act-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.sm-act-when { margin-left: auto; flex-shrink: 0; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sm-act-title {
-  align-self: flex-start; max-width: 100%; color: var(--text);
+  min-width: 0; max-width: 100%; color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 button.sm-act-title { background: none; border: none; padding: 0; font: inherit; cursor: pointer; text-align: left; }
@@ -3043,6 +3109,7 @@ kbd {
    few characters. */
 @media (max-width: 768px) {
   .sm-body { --sm-label: 108px; }
+  .sm-card, .sm-summary { padding: 11px 12px; }
 }
 
 /* This block sits at the end of the file deliberately. `.em-inner`/`.hm-inner`
@@ -3173,4 +3240,21 @@ kbd {
 }
 @media (max-width: 560px) {
   .search-bar .view-toggle { display: none; }
+}
+
+/* The Relay panel on a phone — here, at the end, so it outranks the panel's
+   own rules above. */
+@media (max-width: 768px) {
+  /* A 44px tab with the pill painted on all of it read as a box, not a tab:
+     the tap area stays 44px, the pill behind the label stays its desktop size. */
+  .sm-tab, .sm-seg-btn { position: relative; isolation: isolate; justify-content: center; }
+  .sm-tab { flex: 1 1 auto; }
+  .sm-tab.active, .sm-seg-btn[aria-pressed="true"] { background: none; }
+  .sm-seg { border-color: transparent; padding: 0; }
+  .sm-seg-btn[aria-pressed="true"]::before { border: 1px solid var(--border); }
+  .sm-tab.active::before, .sm-seg-btn[aria-pressed="true"]::before {
+    content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 50%;
+    height: 26px; transform: translateY(-50%); border-radius: 4px; background: var(--tag-active);
+  }
+  .sm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
