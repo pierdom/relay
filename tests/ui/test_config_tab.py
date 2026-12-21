@@ -40,3 +40,21 @@ def test_the_four_tabs_fit_a_phone(mobile_page):
         const last = s.lastElementChild.getBoundingClientRect(), box = s.getBoundingClientRect();
         return { over: last.right > box.right + 1, n: s.children.length }; }""")
     assert strip == {"over": False, "n": 4}, strip
+
+
+def test_the_env_filter_shows_only_what_env_sets(page):
+    _open_config(page)
+    page.locator(".sm-seg-btn[data-filter=env]").click()
+    shown = page.evaluate("""() => [...document.querySelectorAll('.sm-conf')]
+        .filter(r => r.offsetParent).map(r => r.querySelector('.sm-conf-src').textContent)""")
+    assert shown and set(shown) == {".env"}, shown
+    # A group with nothing from .env disappears rather than showing an empty card.
+    assert page.locator(".sm-section", has_text="Vault organisation").is_hidden()
+    page.locator(".sm-seg-btn[data-filter=all]").click()
+    assert page.locator(".sm-section", has_text="Vault organisation").is_visible()
+
+
+def test_list_settings_show_one_chip_per_entry(page):
+    _open_config(page)
+    row = page.locator(".sm-conf", has=page.locator(".sm-conf-name", has_text="RELAY_DOMAINS")).first
+    assert row.locator(".sm-chip").count() > 1

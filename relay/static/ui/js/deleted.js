@@ -57,7 +57,7 @@ export function recoverableCount(list = items) {
 
 /**
  * Render the browser into `container`, replacing its contents.
- * `onBack` gets a "← Status" control; omit it and none is drawn.
+ * `onBack` gets a "← Activity" control; omit it and none is drawn.
  */
 export function renderDeleted(container, { onBack } = {}) {
   filter = null;
@@ -71,7 +71,7 @@ function paint(container, onBack, draw) {
   if (onBack) {
     const back = el('button', 'sm-back');
     back.id = 'delBack';
-    back.textContent = '← Status';
+    back.textContent = '← Activity';
     back.addEventListener('click', onBack);
     container.appendChild(back);
   }

@@ -49,7 +49,7 @@ def test_vault_lint_sits_in_the_status_panel(page, relay_server):
     page.locator("#smBrowseLint").wait_for(timeout=10_000)
 
     titles = [t.strip().lower() for t in page.locator(".sm-section-title").all_inner_texts()]
-    assert titles == ["vault", "vault lint"], f"Vault tab sections are {titles}"
+    assert titles == ["vault", "location", "vault lint"], f"Vault tab sections are {titles}"
 
     # Wait for the headline itself: "Checking…" is non-empty too, and on a slow
     # runner the lint is still in flight when it first renders.

@@ -55,10 +55,30 @@ let activeTab = 'overview';
 
 // Built with textContent throughout — no innerHTML for server-provided values
 // like the vault path.
-function smSection(title, node) {
-  const wrap = el('div');
-  wrap.append(note(title), node);
+// A section is a title (with an optional note on the right: a count, a span)
+// over a card — the feed's card, so the panel reads as part of the same app.
+// `bare` skips the card for content that draws its own (the stat tiles).
+function smSection(title, node, { aside = null, bare = false } = {}) {
+  const wrap = el('section', 'sm-section');
+  const head = el('div', 'sm-section-head');
+  head.append(note(title));
+  if (aside) head.append(aside instanceof Node ? aside : el('span', 'sm-section-aside', aside));
+  let body = node;
+  if (!bare) { body = el('div', 'sm-card'); body.append(node); }
+  wrap.append(head, body);
   return wrap;
+}
+
+// Counts as tiles: the number first, what it counts under it.
+function statTiles(items) {
+  const grid = el('div', 'sm-stats');
+  for (const [label, value, sub] of items) {
+    const tile = el('div', 'sm-stat');
+    tile.append(el('div', 'sm-stat-value', value), el('div', 'sm-stat-label', label));
+    if (sub) tile.append(el('div', 'sm-stat-sub', sub));
+    grid.append(tile);
+  }
+  return grid;
 }
 
 function smRows(pairs) {
@@ -217,13 +237,17 @@ function renderActivity() {
       }
       const who = c.author ? ` by ${c.author}` : '';
       const verb = Object.hasOwn(ACTIONS, c.action) ? ACTIONS[c.action] : c.action;
-      const meta = el('span', 'sm-act-meta', `${verb}${who} · ${relativeTime(c.when)}`);
+      const top = el('div', 'sm-act-top');
+      const when = el('time', 'sm-act-when', relativeTime(c.when));
+      when.dateTime = c.when;
+      top.append(title, when);
+      const meta = el('span', 'sm-act-meta', `${verb}${who}`);
       if (c.author) meta.prepend(authorMark(c.author));
-      row.append(title, meta);
+      row.append(top, meta);
       return row;
     }));
   }).catch(() => list.replaceChildren(el('li', 'sm-error', 'Could not read recent changes.')));
-  return smSection('Recent activity', list);
+  return smSection('Recent activity', list, { aside: 'latest 25' });
 }
 
 /* Recovery lives here because this is the panel that already answers "does
@@ -334,6 +358,26 @@ function renderAccess(caller) {
   ]));
 }
 
+/* One line that answers "is relay all right" before the rows that explain it.
+ * Semantic search being off is a choice, not a fault, so `off` never counts. */
+function renderSummary(d, states) {
+  const bad = states.filter(s => s === 'bad').length;
+  const warn = states.filter(s => s === 'warn').length;
+  const state = bad ? 'bad' : warn ? 'warn' : 'ok';
+  const plural = n => (n === 1 ? '' : 's');
+  const box = el('div', `sm-summary ${state}`);
+  box.append(el('span', `sm-summary-dot ${state}`));
+  const text = el('div', 'sm-summary-text');
+  text.append(
+    el('div', 'sm-summary-head', bad ? `${bad} check${plural(bad)} failing`
+      : warn ? `${warn} check${plural(warn)} degraded` : 'Everything is working'),
+    el('div', 'sm-summary-sub', `up ${fmtUptime(d.uptime_seconds)} · ${d.vault.posts} post${plural(d.vault.posts)}`
+      + ` · ${d.sse_clients} live client${plural(d.sse_clients)}`),
+  );
+  box.append(text);
+  return box;
+}
+
 function renderOverview(d) {
   const health = el('div', 'sm-rows sm-health');
   const h = d.features.history;
@@ -361,6 +405,7 @@ function renderOverview(d) {
     d.features.watcher.running ? 'ok' : 'warn',
     d.features.watcher.running ? 'watching' : (d.features.watcher.enabled ? 'not running' : 'disabled'),
   ));
+  smBody.appendChild(renderSummary(d, [...health.querySelectorAll('.sm-dot')].map(dot => dot.classList[1])));
   smBody.appendChild(smSection('Health', health));
   const access = renderAccess(d.caller);
   if (access) smBody.appendChild(access);
@@ -385,13 +430,13 @@ function renderActivityTab(d) {
 
 function renderVaultTab(d) {
   const v = d.vault;
-  smBody.appendChild(smSection('Vault', smRows([
-    ['Path', pathNode(v.path)],
+  smBody.appendChild(smSection('Vault', statTiles([
     ['Posts', String(v.posts)],
     ['Tags', String(v.tags)],
     ['Folders', String(v.folders)],
-    ['Attachments', `${v.attachments} (${fmtBytes(v.attachment_bytes)})`],
-  ])));
+    ['Attachments', String(v.attachments), fmtBytes(v.attachment_bytes)],
+  ]), { bare: true }));
+  smBody.appendChild(smSection('Location', smRows([['Path', pathNode(v.path)]])));
   smBody.appendChild(renderLintSummary());
 }
 
@@ -408,17 +453,36 @@ function fmtConfigValue(s) {
   return String(s.value);
 }
 
+// Settings whose value is a list: shown as chips, one per entry, so a domain
+// list reads as domains rather than as one long comma-joined line.
+const LIST_SETTINGS = new Set([
+  'RELAY_DOMAINS', 'RELAY_FOLDER_FALLBACKS', 'RELAY_API_KEYS', 'RELAY_API_KEY_SCOPES',
+  'OIDC_ALLOWED_SUBS', 'OIDC_ALLOWED_EMAILS', 'MCP_REQUIRED_SCOPES', 'MCP_ALLOWED_REDIRECT_HOSTS',
+]);
+
+function chipList(value) {
+  const list = el('span', 'sm-chips');
+  for (const item of value.split(/,\s*/).filter(Boolean)) list.append(el('span', 'sm-chip', item));
+  return list;
+}
+
+function configValue(s, value) {
+  if (LIST_SETTINGS.has(s.name) && typeof value === 'string' && value) return chipList(value);
+  // A path or URL breaks after a slash rather than mid-name.
+  return pathNode(fmtConfigValue({ ...s, value }), /(?<=[,/])/);
+}
+
 function configRow(s) {
   const row = el('div', 'sm-conf');
+  row.dataset.source = s.source;
   const head = el('div', 'sm-conf-head');
   head.append(el('span', 'sm-conf-name', s.name));
-  const from = el('span', `sm-conf-src ${s.source}`, s.source === 'env' ? '.env' : 'default');
-  head.append(from);
-  if (s.changed_at_runtime) head.append(el('span', 'sm-conf-src runtime', 'changed until restart'));
-  // A list (domains, fallbacks, redirect hosts) breaks after a comma or a
-  // slash rather than mid-name: `…index:Inbo` + `x` read as a typo.
+  const chips = el('span', 'sm-conf-tags');
+  chips.append(el('span', `sm-conf-src ${s.source}`, s.source === 'env' ? '.env' : 'default'));
+  if (s.changed_at_runtime) chips.append(el('span', 'sm-conf-src runtime', 'changed until restart'));
+  head.append(chips);
   const value = el('div', 'sm-conf-value');
-  value.append(pathNode(fmtConfigValue(s), /(?<=[,/])/));
+  value.append(configValue(s, s.value));
   if (s.value === null || s.value === '' || s.secret) value.classList.add('muted');
   row.append(head, value);
   // What .env replaced, when it did: the default is the other half of "where
@@ -432,9 +496,48 @@ function configRow(s) {
   return row;
 }
 
+// "All" or only what .env sets — kept while the page is open, so a reopened
+// panel shows the view last chosen.
+let confFilter = 'all';
+
+function applyConfFilter(groups) {
+  for (const section of groups.querySelectorAll('.sm-section')) {
+    let shown = 0;
+    for (const row of section.querySelectorAll('.sm-conf')) {
+      row.hidden = confFilter === 'env' && row.dataset.source !== 'env';
+      if (!row.hidden) shown += 1;
+    }
+    section.hidden = !shown;
+  }
+}
+
+function confFilterBar(list, groups) {
+  const all = list.flatMap(g => g.settings);
+  const fromEnv = all.filter(x => x.source === 'env').length;
+  const bar = el('div', 'sm-seg');
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', 'Show settings');
+  const buttons = [['all', `All · ${all.length}`], ['env', `From .env · ${fromEnv}`]].map(([key, label]) => {
+    const b = el('button', 'sm-seg-btn', label);
+    b.type = 'button';
+    b.dataset.filter = key;
+    b.onclick = () => {
+      confFilter = key;
+      for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
+      applyConfFilter(groups);
+    };
+    b.setAttribute('aria-pressed', String(confFilter === key));
+    return b;
+  });
+  bar.append(...buttons);
+  return bar;
+}
+
 function renderConfigTab(d) {
-  smBody.appendChild(el('div', 'sm-conf-intro',
+  const intro = el('div', 'sm-conf-bar');
+  intro.append(el('div', 'sm-conf-intro',
     'Read-only. Set in .env and read when relay starts; a change needs a restart.'));
+  smBody.appendChild(intro);
   if (d.embeddings.enabled) smBody.appendChild(renderEmbeddings(d.embeddings));
   const groups = el('div', 'sm-conf-groups');
   groups.append(note('loading…'));
@@ -443,8 +546,11 @@ function renderConfigTab(d) {
     groups.replaceChildren(...list.map(g => {
       const rows = el('div', 'sm-conf-list');
       rows.append(...g.settings.map(configRow));
-      return smSection(g.name, rows);
+      const n = g.settings.filter(x => x.source === 'env').length;
+      return smSection(g.name, rows, { aside: n ? `${n} from .env` : 'all defaults' });
     }));
+    intro.append(confFilterBar(list, groups));
+    applyConfFilter(groups);
   }).catch(err => {
     groups.replaceChildren(note(err.status === 403
       ? 'The configuration is shown to full-access keys only.'

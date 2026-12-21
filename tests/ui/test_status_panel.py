@@ -124,3 +124,12 @@ def test_arrow_keys_move_between_tabs_and_the_panel_reopens_on_overview(page):
     page.locator("#statusBtn").click()
     page.locator("#smBody .sm-feat").first.wait_for(timeout=10_000)
     assert page.locator("#smTabOverview").get_attribute("aria-selected") == "true"
+
+
+def test_overview_opens_with_the_verdict(page):
+    """One line answers "is relay all right" before the rows explaining it;
+    semantic search being off is a choice, not a degradation."""
+    _open(page)
+    summary = page.locator("#smBody > .sm-summary")
+    assert summary.get_attribute("class").split() == ["sm-summary", "ok"]
+    assert summary.locator(".sm-summary-head").inner_text() == "Everything is working"
