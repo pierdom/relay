@@ -4,7 +4,7 @@ All notable changes to relay are documented here. Releases follow [semantic vers
 
 ---
 
-## [Unreleased]
+## [1.42.1] — 2026-12-21
 
 ### Changed
 - **The Relay panel, redrawn** in the feed's card style: each section is a titled card. Overview opens with a one-line verdict (everything working, or how many checks are degraded or failing) with uptime, post count and live clients. Vault shows its counts as tiles, with the path below. Activity is a divided list with each change's time on the right. Configuration rows carry where the value came from as a chip (`.env` highlighted), list settings (domains, fallbacks, key names, redirect hosts…) show one chip per entry, each group notes how many of its settings come from `.env`, and an All / From .env switch hides the defaults. On a phone the tabs keep their 44px tap area with a slim pill. The deleted-posts view's back control now reads "← Activity", where it returns
